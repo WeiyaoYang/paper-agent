@@ -41,6 +41,30 @@ def api_schema(value):
     return result
 
 
+TOOL_ERROR_HINT = ("Fix the call and retry within the remaining budget. Use the exact supplied IDs; "
+                   "plans must include verification; verification needs actual answered questions and "
+                   "cannot pass partial/incorrect answers.")
+
+
+def tool_error(tool, exc):
+    """Return the specific, model-actionable reason a tool call was rejected.
+
+    Local file errors stay generic so absolute paths are not sent to the API.
+    """
+    if isinstance(exc, ValidationError):
+        detail = {"kind": "schema_validation", "message": exc.message[:500],
+                  "field": [str(p) for p in exc.absolute_path]}
+    elif isinstance(exc, LibraryError):
+        detail = {"kind": "material", "code": exc.code, "message": str(exc)[:500]}
+    elif isinstance(exc, OSError):
+        detail = {"kind": "storage", "message": "A required local file could not be read."}
+    elif isinstance(exc, KeyError):
+        detail = {"kind": "missing_field", "message": "Missing field: " + str(exc)[:200]}
+    else:  # ValueError (incl. JSON decode errors) and TypeError carry our own business-rule text.
+        detail = {"kind": "rule_violation", "message": str(exc)[:500]}
+    return {"error": "tool_call_rejected", "tool": tool, **detail, "hint": TOOL_ERROR_HINT}
+
+
 class Planner:
     def __init__(self, data=None, *, generator=generate_text, output_root=None):
         self.data = Path(data) if data else ROOT / "data"
@@ -199,8 +223,8 @@ class Planner:
                 encoded = json.dumps(result, ensure_ascii=False)
                 if len(encoded) > 60000:
                     raise ValueError("Result too large; request a smaller page range.")
-            except (ValueError, KeyError, TypeError, ValidationError, LibraryError, OSError):
-                encoded = json.dumps({"error": "Invalid tool arguments, references, disabled behavior, or unavailable material. Check the tool schema and supplied IDs. Plans must include verification. Verification needs actual answered questions and cannot pass partial/incorrect answers. Request a smaller page range if necessary."})
+            except (ValueError, KeyError, TypeError, ValidationError, LibraryError, OSError) as exc:
+                encoded = json.dumps(tool_error(call.get("name"), exc), ensure_ascii=False)
             state["history"].append({"type": "function_call_output", "call_id": call["call_id"], "output": encoded})
             state["status"] = "running"
             self.save(state)

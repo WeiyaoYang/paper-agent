@@ -65,6 +65,38 @@ class PlanningTests(unittest.TestCase):
             self.assertEqual("budget_exhausted", result["status"])
             self.assertFalse((self.output / "results").exists())
 
+    def test_rejected_tool_call_returns_specific_reason_then_model_can_fix(self):
+        missing_verification = self.plan()
+        missing_verification["plan"] = missing_verification["plan"][:1]
+        bad_reference = self.plan()
+        bad_reference["materials"][0]["paper_content_id"] = "fake"
+        replies = iter([response("submit_plan", missing_verification), response("submit_plan", bad_reference),
+                        response("read_paper_pages", {"start": 1, "end": 9}), response("submit_plan", self.plan())])
+        errors = []
+        def model(history, *a, **kw):
+            if history[-1].get("type") == "function_call_output":
+                errors.append(json.loads(history[-1]["output"]))
+            return next(replies)
+        result = Planner(data=DATA, generator=model, output_root=self.output).start(self.paper["id"], "理解动作生成")
+        self.assertEqual("planned", result["status"])
+        self.assertEqual(["tool_call_rejected"] * 3, [e["error"] for e in errors])
+        self.assertIn("verification", errors[0]["message"])
+        self.assertIn("paper and parse-version", errors[1]["message"])
+        self.assertEqual("read_paper_pages", errors[2]["tool"])
+        self.assertIn("one to three pages", errors[2]["message"])
+
+    def test_schema_error_names_field_and_file_errors_hide_paths(self):
+        from jsonschema import ValidationError as VE
+        from paper_agent.agent.planning import tool_error
+        try:
+            from jsonschema import Draft202012Validator
+            Draft202012Validator({"type": "object", "properties": {"start": {"type": "integer"}}}).validate({"start": "x"})
+        except VE as exc:
+            detail = tool_error("read_paper_pages", exc)
+        self.assertEqual(("schema_validation", ["start"]), (detail["kind"], detail["field"]))
+        hidden = tool_error("read_learning_record", FileNotFoundError(2, "missing", r"C:\Users\someone\secret.json"))
+        self.assertNotIn("someone", json.dumps(hidden))
+
     def test_incomplete_and_error_do_not_retry_or_save(self):
         result = Planner(data=DATA, generator=lambda *a, **kw: {"status": "incomplete"}, output_root=self.output).start(self.paper["id"], "目标")
         self.assertEqual("incomplete", result["status"])
