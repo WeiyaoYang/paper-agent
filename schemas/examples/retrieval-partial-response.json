@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "retrieval_id": "retrieval_example_partial",
+  "task": "learning_history",
+  "query": {
+    "original": "我以前对动作输出有什么不理解？",
+    "searches": [
+      {
+        "text": "动作输出 continuous actions",
+        "purpose": "history"
+      }
+    ]
+  },
+  "scope": {
+    "object_types": [
+      "knowledge_note",
+      "qa_record",
+      "learning_note"
+    ],
+    "paper_ids": [
+      "paper_example"
+    ],
+    "version_policy": "current_only",
+    "content_policy": "include_unverified",
+    "allowed_uses": [
+      "learning_history",
+      "navigation"
+    ]
+  },
+  "status": "partial",
+  "steps": [
+    {
+      "method": "keyword",
+      "status": "success",
+      "reason": null,
+      "result_count": 0
+    },
+    {
+      "method": "semantic",
+      "status": "failed",
+      "reason": "合成示例：向量索引不可用。",
+      "result_count": null
+    }
+  ],
+  "results": [],
+  "truncation": {
+    "truncated": false,
+    "reason": null
+  },
+  "coverage_limitations": [
+    "仅关键词检索成功，没有结果不能证明材料不存在。"
+  ]
+}

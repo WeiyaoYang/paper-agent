@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "retrieval_id": "retrieval_example",
+  "task": "learning_history",
+  "query": {
+    "original": "我以前对动作输出有什么不理解？",
+    "searches": [
+      {
+        "text": "动作输出 continuous actions",
+        "purpose": "history"
+      }
+    ]
+  },
+  "scope": {
+    "object_types": [
+      "knowledge_note",
+      "qa_record",
+      "learning_note"
+    ],
+    "paper_ids": [
+      "paper_example"
+    ],
+    "version_policy": "current_only",
+    "content_policy": "include_unverified",
+    "allowed_uses": [
+      "learning_history",
+      "navigation"
+    ]
+  },
+  "status": "complete",
+  "steps": [
+    {
+      "method": "keyword",
+      "status": "success",
+      "reason": null,
+      "result_count": 1
+    },
+    {
+      "method": "semantic",
+      "status": "success",
+      "reason": null,
+      "result_count": 1
+    },
+    {
+      "method": "relation_expansion",
+      "status": "success",
+      "reason": null,
+      "result_count": 1
+    }
+  ],
+  "results": [
+    {
+      "schema_version": 1,
+      "result_id": "result_example_1",
+      "fragment_id": "fragment_example_note",
+      "title": "动作输出直觉（合成示例）",
+      "text": "合成笔记：模型输出用于控制机器人的连续动作数值。",
+      "text_kind": "verbatim_excerpt",
+      "origin": {
+        "record": {
+          "object_type": "knowledge_note",
+          "record_id": "note_example",
+          "version": null
+        },
+        "content_pointer": "/content/content",
+        "paper_location": null
+      },
+      "attribution": [
+        {
+          "role": "model",
+          "name": null
+        }
+      ],
+      "source_refs": [
+        {
+          "relation": "derived_from",
+          "origin": {
+            "record": {
+              "object_type": "paper_content",
+              "record_id": "parse_example",
+              "version": "parse_example"
+            },
+            "content_pointer": "/blocks/0/text",
+            "paper_location": {
+              "paper_id": "paper_example",
+              "paper_content_id": "parse_example",
+              "pdf_page": 2,
+              "block_id": "block_example"
+            }
+          }
+        }
+      ],
+      "allowed_uses": [
+        "navigation"
+      ],
+      "verification": {
+        "source_status": "located",
+        "content_status": "unverified",
+        "evidence_refs": [],
+        "learning_assessments": []
+      },
+      "version_status": "current",
+      "retrieval": {
+        "kind": "direct",
+        "methods": [
+          "keyword",
+          "semantic"
+        ],
+        "expansion_paths": [],
+        "scores": [],
+        "final_rank": 1
+      }
+    },
+    {
+      "schema_version": 1,
+      "result_id": "result_example_2",
+      "fragment_id": "fragment_example_qa",
+      "title": "当时的理解（合成示例）",
+      "text": "合成用户回答：我不确定输出是不是一句动作描述。",
+      "text_kind": "verbatim_excerpt",
+      "origin": {
+        "record": {
+          "object_type": "qa_record",
+          "record_id": "qa_example",
+          "version": null
+        },
+        "content_pointer": "/messages/1/text",
+        "paper_location": null
+      },
+      "attribution": [
+        {
+          "role": "user",
+          "name": null
+        }
+      ],
+      "source_refs": [],
+      "allowed_uses": [
+        "learning_history"
+      ],
+      "verification": {
+        "source_status": "located",
+        "content_status": "unknown",
+        "evidence_refs": [],
+        "learning_assessments": []
+      },
+      "version_status": "current",
+      "retrieval": {
+        "kind": "related",
+        "methods": [],
+        "expansion_paths": [
+          {
+            "seed_result_id": "result_example_1",
+            "records": [
+              {
+                "object_type": "knowledge_note",
+                "record_id": "note_example",
+                "version": null
+              },
+              {
+                "object_type": "learning_note",
+                "record_id": "planning_example",
+                "version": null
+              },
+              {
+                "object_type": "qa_record",
+                "record_id": "qa_example",
+                "version": null
+              }
+            ]
+          }
+        ],
+        "scores": [],
+        "final_rank": 2
+      }
+    }
+  ],
+  "truncation": {
+    "truncated": false,
+    "reason": null
+  },
+  "coverage_limitations": [
+    "这是合成样例，不表示真实知识库已执行检索。"
+  ]
+}

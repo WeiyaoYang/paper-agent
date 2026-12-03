@@ -18,8 +18,15 @@ JSON Schema Draft 2020-12。正式记录在 data/results，模型指令在 promp
 | verification-record.schema.json | 理解验证的专用问答记录，仍属第七类 |
 | knowledge-recording.schema.json | 模型提交知识记录的候选包，不单独成为正式知识 |
 | chat-state.schema.json | 统一会话运行状态，保存与恢复时校验，不是第十一类正式信息 |
+| retrieval-result.schema.json | 单条检索结果契约：身份、内容、来源、用途及命中路径；仅定义，尚未接入检索器 |
+| retrieval-response.schema.json | 整次检索响应契约：问题、范围、执行情况、结果与覆盖限制；仅定义 |
+| retrieval-chunk.schema.json | 可追溯检索片段：连续原文、源文件哈希、偏移及独立上下文；仅定义，尚无切块器 |
 
 个人画像仍由 profile.py 校验既有结构，知识框架目前是原始文本，尚未制定节点 Schema。
+
+检索契约的字段、空值、枚举和程序校验边界见 [统一检索结果结构](../docs/retrieval-contract.md)。`examples/retrieval-response.json` 和 `examples/retrieval-partial-response.json` 是合成样例，不是真实知识或检索输出。跨文件引用使用本地 Registry，不联网下载 Schema；这些结果属于可重建的检索副产物，不改变十类正式信息。
+
+切块边界、十类信息的默认处理方式及片段编号规则见 [切块约定](../docs/chunking-design.md)。`examples/retrieval-chunk.json` 同样是合成样例；长度预算、tokenizer、索引和向量化尚未确定。
 
 ## 论文与内容
 

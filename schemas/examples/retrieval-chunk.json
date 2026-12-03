@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "fragment_id": "fragment_4f76989b165ba6e19e53e2a92713754822aff95aafa6784364eb70d8af7c1112",
+  "source_hash": "6b799f92e40438b3321f83719a455112b60c69d8bf82616e3c2a1c1071023595",
+  "policy_version": "structural-v1-draft",
+  "title": "动作输入输出（合成片段）",
+  "text": "合成示例：图像与语言是输入，连续动作是输出。",
+  "text_kind": "verbatim_excerpt",
+  "origin": {
+    "record": {
+      "object_type": "knowledge_note",
+      "record_id": "note_chunk_example",
+      "version": null
+    },
+    "content_pointer": "/content/content",
+    "paper_location": null
+  },
+  "span": {
+    "start": 0,
+    "end": 22
+  },
+  "unit": "record_field",
+  "context": {
+    "section_path": [],
+    "keywords": [
+      "VLA",
+      "连续动作"
+    ],
+    "references": []
+  },
+  "attribution": [
+    {
+      "role": "model",
+      "name": null
+    }
+  ],
+  "source_refs": [],
+  "allowed_uses": [
+    "navigation"
+  ],
+  "verification": {
+    "source_status": "unknown",
+    "content_status": "unverified",
+    "evidence_refs": [],
+    "learning_assessments": []
+  },
+  "version_status": "current",
+  "indexing": {
+    "keyword": true,
+    "semantic": true
+  },
+  "boundary_status": "complete",
+  "limitations": [
+    "合成示例，未引用真实论文，不代表内容已核实。"
+  ]
+}

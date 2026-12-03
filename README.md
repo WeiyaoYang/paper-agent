@@ -106,6 +106,12 @@ Agent 与前端放在同一个仓库，前端复用 LearningSession，不复制�
 
 当前面向单用户、单篇论文的本地学习。尚无 RAG 向量库、画像自动更新、知识框架修改或跨机器数据迁移工具。解析及模型评分可能出错，引用核验不能证明讲解一定正确。
 
+RAG 的信息用途、检索范围和学习记录关联扩展规则已确认，见 [RAG 设计约定](docs/rag-design.md)；目前仍处于设计阶段，尚未实现检索功能。
+
+统一返回结构已定义为两份 Schema，并提供合成样例及契约校验，见 [检索结果结构](docs/retrieval-contract.md)。目前只定义数据契约，不代表关键词或向量检索已实现。
+
+下一层的 [检索片段与切块约定](docs/chunking-design.md) 已建立草案、Schema 与合成样例：保留连续原文、来源偏移、身份及独立上下文。尚未实现切块器，不修改十类正式信息。
+
 尚未选定开源许可证；发布前应由维护者明确授权条款。第三方依赖遵循各自许可证；个人配图未纳入公开包。
 
 更多说明：[桌面工作台](docs/desktop.md)、[完整流程](docs/workflow.md)、[业务结果](docs/business-results.md)、[结构约定](schemas/README.md)、[数据目录](data/README.md)、[发布说明](docs/distribution.md)。

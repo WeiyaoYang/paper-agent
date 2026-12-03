@@ -1,0 +1,500 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paper-agent.local/schemas/retrieval-result.schema.json",
+  "title": "统一检索结果（设计约定，尚未接入检索器）",
+  "description": "来源、用途和检索来路；不属于十类正式信息，不携带论点立场或事实可信度分数。",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "result_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fragment_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "text_kind": {
+      "enum": [
+        "verbatim_excerpt",
+        "derived_summary"
+      ]
+    },
+    "origin": {
+      "$ref": "#/$defs/origin"
+    },
+    "attribution": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "enum": [
+              "paper_author",
+              "user",
+              "model",
+              "program",
+              "unknown"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        },
+        "required": [
+          "role",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/source_ref"
+      },
+      "minItems": 0
+    },
+    "allowed_uses": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "direct_context",
+          "content_evidence",
+          "learning_history",
+          "navigation"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "verification": {
+      "type": "object",
+      "properties": {
+        "source_status": {
+          "enum": [
+            "unknown",
+            "unchecked",
+            "located",
+            "quote_matched",
+            "invalid"
+          ]
+        },
+        "content_status": {
+          "enum": [
+            "unknown",
+            "unverified",
+            "reviewed",
+            "disputed"
+          ]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/origin"
+          },
+          "minItems": 0
+        },
+        "learning_assessments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "goal": {
+                "type": "string",
+                "minLength": 1
+              },
+              "assessment": {
+                "enum": [
+                  "passed",
+                  "needs_more_learning",
+                  "unknown"
+                ]
+              },
+              "assessment_record": {
+                "$ref": "#/$defs/record_ref"
+              }
+            },
+            "required": [
+              "goal",
+              "assessment",
+              "assessment_record"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "source_status",
+        "content_status",
+        "evidence_refs",
+        "learning_assessments"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "content_status": {
+                "enum": [
+                  "reviewed",
+                  "disputed"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evidence_refs": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "version_status": {
+      "enum": [
+        "current",
+        "historical",
+        "superseded",
+        "unknown"
+      ]
+    },
+    "retrieval": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "direct",
+            "related"
+          ]
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "keyword",
+              "semantic"
+            ]
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "expansion_paths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "seed_result_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "records": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "prefixItems": [
+                  {
+                    "$ref": "#/$defs/record_ref"
+                  },
+                  {
+                    "allOf": [
+                      {
+                        "$ref": "#/$defs/record_ref"
+                      },
+                      {
+                        "properties": {
+                          "object_type": {
+                            "const": "learning_note"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "$ref": "#/$defs/record_ref"
+                  }
+                ],
+                "items": false
+              }
+            },
+            "required": [
+              "seed_result_id",
+              "records"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "scores": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "enum": [
+                  "keyword",
+                  "semantic",
+                  "rerank",
+                  "fusion"
+                ]
+              },
+              "metric": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "method",
+              "metric",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "final_rank": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "kind",
+        "methods",
+        "expansion_paths",
+        "scores",
+        "final_rank"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "direct"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "methods": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "related"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "methods": {
+                "maxItems": 0
+              },
+              "expansion_paths": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "result_id",
+    "fragment_id",
+    "title",
+    "text",
+    "text_kind",
+    "origin",
+    "attribution",
+    "source_refs",
+    "allowed_uses",
+    "verification",
+    "version_status",
+    "retrieval"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "record_ref": {
+      "type": "object",
+      "properties": {
+        "object_type": {
+          "enum": [
+            "profile",
+            "knowledge_framework",
+            "learning_note",
+            "paper",
+            "paper_content",
+            "reading_record",
+            "qa_record",
+            "discussion_record",
+            "knowledge_note",
+            "knowledge_point"
+          ]
+        },
+        "record_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "minLength": 1,
+          "minimum": 1
+        }
+      },
+      "required": [
+        "object_type",
+        "record_id",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "paper_location": {
+      "type": "object",
+      "properties": {
+        "paper_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paper_content_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pdf_page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "block_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      },
+      "required": [
+        "paper_id",
+        "paper_content_id",
+        "pdf_page",
+        "block_id"
+      ],
+      "additionalProperties": false
+    },
+    "origin": {
+      "type": "object",
+      "properties": {
+        "record": {
+          "$ref": "#/$defs/record_ref"
+        },
+        "content_pointer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "json-pointer",
+          "pattern": "^(?:/(?:[^~/]|~[01])*)*$"
+        },
+        "paper_location": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/paper_location"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "record",
+        "content_pointer",
+        "paper_location"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "record": {
+                "properties": {
+                  "object_type": {
+                    "const": "paper_content"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "paper_location": {
+                "$ref": "#/$defs/paper_location"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "paper_location": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "source_ref": {
+      "type": "object",
+      "properties": {
+        "relation": {
+          "enum": [
+            "cites",
+            "derived_from",
+            "quotes"
+          ]
+        },
+        "origin": {
+          "$ref": "#/$defs/origin"
+        }
+      },
+      "required": [
+        "relation",
+        "origin"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

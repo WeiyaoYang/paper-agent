@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paper-agent.local/schemas/retrieval-response.schema.json",
+  "title": "本次检索响应（设计约定，尚未实现）",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "retrieval_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task": {
+      "enum": [
+        "concept",
+        "argument",
+        "learning_history",
+        "resume"
+      ]
+    },
+    "query": {
+      "type": "object",
+      "properties": {
+        "original": {
+          "type": "string",
+          "minLength": 1
+        },
+        "searches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "purpose": {
+                "enum": [
+                  "concept",
+                  "support",
+                  "oppose",
+                  "limits",
+                  "related",
+                  "history"
+                ]
+              }
+            },
+            "required": [
+              "text",
+              "purpose"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "original",
+        "searches"
+      ],
+      "additionalProperties": false
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "object_types": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "profile",
+              "knowledge_framework",
+              "learning_note",
+              "paper",
+              "paper_content",
+              "reading_record",
+              "qa_record",
+              "discussion_record",
+              "knowledge_note",
+              "knowledge_point"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "paper_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "version_policy": {
+          "enum": [
+            "current_only",
+            "include_history"
+          ]
+        },
+        "content_policy": {
+          "enum": [
+            "include_unverified",
+            "reviewed_only",
+            "exclude_disputed"
+          ]
+        },
+        "allowed_uses": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "direct_context",
+              "content_evidence",
+              "learning_history",
+              "navigation"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "object_types",
+        "paper_ids",
+        "version_policy",
+        "content_policy",
+        "allowed_uses"
+      ],
+      "additionalProperties": false
+    },
+    "status": {
+      "enum": [
+        "complete",
+        "partial",
+        "failed"
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "enum": [
+              "keyword",
+              "semantic",
+              "relation_expansion",
+              "rerank"
+            ]
+          },
+          "status": {
+            "enum": [
+              "success",
+              "partial",
+              "failed",
+              "skipped"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "result_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "method",
+          "status",
+          "reason",
+          "result_count"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "partial",
+                    "failed",
+                    "skipped"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      "minItems": 1
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "$ref": "retrieval-result.schema.json"
+      },
+      "minItems": 0
+    },
+    "truncation": {
+      "type": "object",
+      "properties": {
+        "truncated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      },
+      "required": [
+        "truncated",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "truncated": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "coverage_limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schema_version",
+    "retrieval_id",
+    "task",
+    "query",
+    "scope",
+    "status",
+    "steps",
+    "results",
+    "truncation",
+    "coverage_limitations"
+  ],
+  "additionalProperties": false
+}

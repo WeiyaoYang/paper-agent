@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paper-agent.local/schemas/retrieval-chunk.schema.json",
+  "title": "可追溯检索片段（切块契约，尚未实现切块器）",
+  "description": "一个来源字符串内的连续片段；上下文与检索提示不混入原文。",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "fragment_id": {
+      "type": "string",
+      "pattern": "^fragment_[0-9a-f]{64}$"
+    },
+    "source_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "policy_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "text_kind": {
+      "const": "verbatim_excerpt"
+    },
+    "origin": {
+      "$ref": "retrieval-result.schema.json#/$defs/origin"
+    },
+    "span": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "unit": {
+      "enum": [
+        "atomic_block",
+        "paragraph",
+        "record_field",
+        "long_text_split"
+      ]
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "section_path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "relation": {
+                "enum": [
+                  "heading",
+                  "question",
+                  "answer",
+                  "previous",
+                  "next",
+                  "parent"
+                ]
+              },
+              "origin": {
+                "$ref": "retrieval-result.schema.json#/$defs/origin"
+              }
+            },
+            "required": [
+              "relation",
+              "origin"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "section_path",
+        "keywords",
+        "references"
+      ],
+      "additionalProperties": false
+    },
+    "attribution": {
+      "$ref": "retrieval-result.schema.json#/properties/attribution"
+    },
+    "source_refs": {
+      "$ref": "retrieval-result.schema.json#/properties/source_refs"
+    },
+    "allowed_uses": {
+      "$ref": "retrieval-result.schema.json#/properties/allowed_uses"
+    },
+    "verification": {
+      "$ref": "retrieval-result.schema.json#/properties/verification"
+    },
+    "version_status": {
+      "$ref": "retrieval-result.schema.json#/properties/version_status"
+    },
+    "indexing": {
+      "type": "object",
+      "properties": {
+        "keyword": {
+          "type": "boolean"
+        },
+        "semantic": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "keyword",
+        "semantic"
+      ],
+      "additionalProperties": false
+    },
+    "boundary_status": {
+      "enum": [
+        "complete",
+        "partial",
+        "unknown"
+      ]
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schema_version",
+    "fragment_id",
+    "source_hash",
+    "policy_version",
+    "title",
+    "text",
+    "text_kind",
+    "origin",
+    "span",
+    "unit",
+    "context",
+    "attribution",
+    "source_refs",
+    "allowed_uses",
+    "verification",
+    "version_status",
+    "indexing",
+    "boundary_status",
+    "limitations"
+  ],
+  "additionalProperties": false
+}
