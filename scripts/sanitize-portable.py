@@ -1,4 +1,8 @@
-"""Remove DLLs accidentally resolved through unrelated development-tool PATH entries."""
+"""Post-process the PyInstaller onedir output.
+
+Removes DLLs resolved through unrelated PATH entries on the build host, and copies package data and
+torchvision extensions that the default PyInstaller hooks miss. See docs/development.md.
+"""
 
 import ast
 import importlib.util

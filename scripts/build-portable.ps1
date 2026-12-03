@@ -28,5 +28,6 @@ if ($Personal) {
     }
 }
 Copy-Item -LiteralPath 'docs/portable.md' -Destination (Join-Path $portableTarget 'README.txt') -Force
+Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $portableTarget 'LICENSE.txt') -Force
 Write-Host $portableTarget
 Write-Host 'Copy the entire folder. API keys and user data are not included.'

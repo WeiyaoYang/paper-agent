@@ -10,7 +10,14 @@ parser.add_argument("archive", type=Path)
 parser.add_argument("--public", action="store_true")
 args = parser.parse_args()
 allowed_folders = {"_internal", "schemas", "prompts", "behaviors", "templates", "assets"}
-allowed_files = {"AgentWorkbench.exe", "README.txt", "config/model.toml", "config/planning.toml", "config/.env.example"}
+allowed_files = {
+    "AgentWorkbench.exe",
+    "README.txt",
+    "LICENSE.txt",
+    "config/model.toml",
+    "config/planning.toml",
+    "config/.env.example",
+}
 with ZipFile(args.archive, "w", compression=ZIP_DEFLATED, compresslevel=4, allowZip64=True) as archive:
     for path in sorted(args.folder.rglob("*")):
         if not path.is_file():

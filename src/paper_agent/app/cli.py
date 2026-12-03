@@ -21,7 +21,10 @@ from paper_agent.paths import project_root
 
 def main():
     root = project_root()
-    parser = argparse.ArgumentParser(description="Import, extract and read local PDF papers.")
+    parser = argparse.ArgumentParser(
+        prog="paper-agent",
+        description="Personal paper learning agent: import PDFs, plan, learn interactively and verify understanding.",
+    )
     parser.add_argument("--data", type=Path, default=root / "data")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init", help="Create missing data folders and blank core templates; never overwrite existing data.")
@@ -68,7 +71,7 @@ def main():
     profile.add_argument("--fields", nargs="+", help="Select top-level profile fields.")
     profile.add_argument("--file", type=Path, help="Read an alternative local profile JSON.")
     sub.add_parser("model-config", help="Show non-secret settings; does not call the API.")
-    sub.add_parser("model-test", help="Make one small, billable GPT connectivity request.")
+    sub.add_parser("model-test", help="Make one small, billable OpenAI API connectivity request.")
     for name in ("show", "check", "parse", "read", "export"):
         command = sub.add_parser(name)
         command.add_argument("paper_id")
