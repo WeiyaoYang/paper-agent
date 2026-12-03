@@ -48,7 +48,7 @@ class DesktopStore:
     def history(self, state):
         meta = self.meta(state)
         if "messages" not in meta:
-            # Legacy terminal sessions have no unified chronological transcript.
+            # Sessions started in the terminal have no desktop transcript; rebuild one from goal and events.
             meta["messages"] = [{"role": "user", "text": state["goal"]}]
             meta["messages"] += [{"role": "assistant", "text": e} for e in state["events"]]
             if state.get("prompt") and state["status"].startswith("waiting_"):

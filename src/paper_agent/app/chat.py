@@ -11,8 +11,9 @@ from paper_agent.ingestion.library import Library
 
 
 @contextmanager
-def chat_lock(data):
-    path = Path(data) / "runs/chats/.active.lock"
+def file_lock(path):
+    """Exclusive, non-blocking process lock on one file; raises chat_busy if already held."""
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as stream:
         if path.stat().st_size == 0:
@@ -38,6 +39,11 @@ def chat_lock(data):
                 msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
             else:
                 fcntl.flock(stream, fcntl.LOCK_UN)
+
+
+def chat_lock(data):
+    """Only one learning session may write to a data directory at a time."""
+    return file_lock(Path(data) / "runs/chats/.active.lock")
 
 
 def read_turn(read=input):

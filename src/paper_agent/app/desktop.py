@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 
 from paper_agent.agent.planning import ROOT, PlanningError
 from paper_agent.agent.session import LearningSession
-from paper_agent.app.chat import chat_lock
+from paper_agent.app.chat import chat_lock, file_lock
 from paper_agent.app.desktop_store import DesktopStore
 from paper_agent.bootstrap import initialize_data
 from paper_agent.ingestion.library import Library
@@ -922,7 +922,7 @@ def main():
     with ExitStack() as stack:
         # Take the single-window lock before building the UI, so a second launch opens nothing.
         try:
-            stack.enter_context(chat_lock(ROOT / "data/runs/desktop"))
+            stack.enter_context(file_lock(ROOT / "data/runs/desktop/.window.lock"))
         except PlanningError:
             QMessageBox.information(None, "工作台已打开", "另一个工作台窗口正在运行，请使用已有窗口。")
             sys.exit(1)
