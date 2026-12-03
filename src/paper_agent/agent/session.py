@@ -35,7 +35,9 @@ def format_candidate(candidate):
         if value:
             parts.append(label + "：" + ("；".join(value) if isinstance(value, list) else value))
     for item in candidate.get("evaluations", []):
-        parts.append(item["question_id"] + "：" + {"correct": "正确", "partial": "部分理解", "incorrect": "存在理解错误", "insufficient_evidence": "证据不足"}[item["assessment"]] + "\n反馈：" + item["feedback"] + "\n参考答案：" + item["reference_answer"])
+        parts.append(item["question_id"] + "：" + {"correct": "正确", "partial": "部分理解", "incorrect": "存在理解错误", "insufficient_evidence": "证据不足"}[item["assessment"]]
+                     + "\n依据的你的回答：" + (item.get("answer_quote") or "（未找到对应回答）")
+                     + "\n反馈：" + item["feedback"] + "\n参考答案：" + item["reference_answer"])
     if "note" in candidate:
         parts.append("知识点：" + "、".join(c["name"] for c in candidate["concepts"]))
         parts.append(candidate["note"]["title"] + "\n" + candidate["note"]["content"])

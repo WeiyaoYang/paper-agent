@@ -37,6 +37,7 @@ class LearningReviewTests(unittest.TestCase):
         candidate = {"plan_id": plan_id, "goal": self.plan["goal"],
                      "assessment": "passed" if passed else "needs_more_learning",
                      "evaluations": [{"question_id": "q1", "assessment": "correct" if passed else "partial",
+                                      "answer_quote": "完整回答" if passed else "只知道图像输入",
                                       "reference_answer": "图像语言输入、连续动作输出", "feedback": "依据真实测试回答判断"}],
                      "summary": "本轮判断", "sources": [], "unresolved_questions": [] if passed else ["动作输出理解不足"]}
         runner.generator = lambda *a, **kw: call("propose_record", candidate)

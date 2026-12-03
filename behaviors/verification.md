@@ -10,13 +10,13 @@
 
 调用 ask_verification_questions 提出一组问题，题数与目标匹配，可一次或分批，不固定五题。问题应检验解释、辨别或应用，不要求复述固定措辞。先等待真实回答，不提前把参考答案展示给用户。需要澄清回答时可用 talk_to_user，不能代替实际提问工具。
 
-ask_verification_questions 由程序分配 q1、q2 等编号；用户一次回复可按编号回答整组。每题 user_answer 保存该次原始回复，模型结合其中对应部分判断，不伪造单题原话。仍缺答案或表达无法判断时记录 insufficient_evidence，不把有回复等同答对。
+ask_verification_questions 由程序分配 q1、q2 等编号；用户一次回复可按编号回答整组。每题 user_answer 保存该次原始回复，模型结合其中对应部分判断，不伪造单题原话。每题评估必须填写 answer_quote：从用户对该题的真实回复（含提问后经 talk_to_user 澄清得到的回复）中逐字摘录作为判断依据的原话，由程序核对。用户没有回答该题时 answer_quote 留空并记录 insufficient_evidence；不得借用其他题的回答充当本题依据。表达无法判断时同样记录 insufficient_evidence，不把有回复等同答对。
 
 ## 候选与结果
 
 候选的 plan_id 必须使用上下文中的 plan_id，goal 必须逐字复制 learning_plan.goal（包括范围说明和换行），不得摘要、改写或替换为单题目标。测试性质和本轮评价写在 summary、feedback 中。工具返回校验错误时，根据错误修正候选后重试，不将内部结构校验问题交给用户判断。
 
-propose_record 按 verification-record.schema.json 的 content 提交：原计划编号与目标、每个已提问编号的 assessment、reference_answer、feedback，以及总体 assessment、summary、来源与未解决问题。支持不同合理表述。存在 partial、incorrect、insufficient_evidence 时不得提交总体 passed。
+propose_record 按 verification-record.schema.json 的 content 提交：原计划编号与目标、每个已提问编号的 assessment、answer_quote、reference_answer、feedback，以及总体 assessment、summary、来源与未解决问题。支持不同合理表述。存在 partial、incorrect、insufficient_evidence 时不得提交总体 passed。
 
 没有真实提问和回复时禁止提交验证结论。所有提过的问题都应评估一次。程序保存真实提问与原始回答到问答记录，不新增第十一类信息，不改画像。
 

@@ -124,10 +124,12 @@ class BehaviorRunner(Planner):
             if state["kind"] != "verification":
                 raise ValueError("Verification-only tool.")
             ids, lines = [], []
+            # Index of the first user message that can answer these questions (after the ask below).
+            asked_at = len(state["messages"]) + 1
             for item in args["questions"]:
                 number = len(state["verification_questions"]) + 1
                 qid = "q" + str(number)
-                state["verification_questions"].append({"id": qid, **item, "user_answer": ""})
+                state["verification_questions"].append({"id": qid, **item, "user_answer": "", "asked_at": asked_at})
                 ids.append(qid)
                 lines.append(qid + ": " + item["question"])
             text = "\n".join(lines)

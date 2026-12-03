@@ -62,6 +62,10 @@
                   "insufficient_evidence"
                 ]
               },
+              "answer_quote": {
+                "type": "string",
+                "description": "Verbatim excerpt of the user's actual reply that this assessment is based on; empty only for insufficient_evidence."
+              },
               "reference_answer": {
                 "type": "string",
                 "minLength": 1
@@ -74,6 +78,7 @@
             "required": [
               "question_id",
               "assessment",
+              "answer_quote",
               "reference_answer",
               "feedback"
             ],
@@ -186,6 +191,11 @@
           "user_answer": {
             "type": "string",
             "minLength": 1
+          },
+          "asked_at": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Index in messages of the first user reply that can answer this question."
           }
         },
         "required": [

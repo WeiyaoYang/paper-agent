@@ -53,7 +53,7 @@ class SessionTests(unittest.TestCase):
             passed = "不会" not in answer
             return call("propose_record", {"plan_id": context["plan_id"], "goal": context["learning_plan"]["goal"],
                         "assessment": "passed" if passed else "needs_more_learning",
-                        "evaluations": [{"question_id": "q1", "assessment": "correct" if passed else "insufficient_evidence",
+                        "evaluations": [{"question_id": "q1", "assessment": "correct" if passed else "insufficient_evidence", "answer_quote": answer,
                                          "reference_answer": "图像语言输入、连续动作输出", "feedback": "按实际回答评估"}],
                         "summary": "本轮验证", "sources": [], "unresolved_questions": []})
         if kind == "reading":

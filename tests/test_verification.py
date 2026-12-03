@@ -35,9 +35,10 @@ class VerificationTests(unittest.TestCase):
         runner.data = self.root
         return runner
 
-    def candidate(self, assessment="passed"):
+    def candidate(self, assessment="passed", quote="图像和语言输入"):
         return {"plan_id": self.plan_id, "goal": self.plan["goal"], "assessment": assessment,
                 "evaluations": [{"question_id": "q1", "assessment": "correct" if assessment == "passed" else "partial",
+                                 "answer_quote": quote,
                                  "reference_answer": "图像和语言进入模型，输出连续动作。", "feedback": "本次回答的判断依据。"}],
                 "summary": "本次理解验证", "sources": [], "unresolved_questions": []}
 
@@ -95,10 +96,10 @@ class VerificationTests(unittest.TestCase):
     def test_partial_answers_cannot_pass_and_end_is_early(self):
         runner = self.runner(lambda *a, **kw: self.ask())
         result = self.start(runner)
-        runner.generator = lambda *a, **kw: response("propose_record", self.candidate("needs_more_learning"))
+        runner.generator = lambda *a, **kw: response("propose_record", self.candidate("needs_more_learning", "输入是图像"))
         result = runner.resume(result["run_id"], "我只知道输入是图像。")
         state = runner.load(result["run_id"])
-        bad = self.candidate("needs_more_learning")
+        bad = self.candidate("needs_more_learning", "输入是图像")
         bad["assessment"] = "passed"
         with self.assertRaises(ValueError):
             RecordStore(self.root, self.root, runner.library).validate_candidate(state, bad)
@@ -110,7 +111,7 @@ class VerificationTests(unittest.TestCase):
         for choice in ("end", "continue"):
             runner = self.runner(lambda *a, **kw: self.ask())
             result = self.start(runner)
-            runner.generator = lambda *a, **kw: response("propose_record", self.candidate())
+            runner.generator = lambda *a, **kw: response("propose_record", self.candidate(quote="完整测试回答"))
             result = runner.resume(result["run_id"], "完整测试回答")
             saved = runner.finish(result["run_id"])
             self.save_result_fixture(runner, saved)
@@ -122,6 +123,49 @@ class VerificationTests(unittest.TestCase):
                 write_json(self.plan_path, self.plan)
             else:
                 self.assertEqual("learning", runner.decide(result["run_id"], choice)["learning_status"])
+
+    def two_question_candidate(self, q2_assessment, q2_quote):
+        value = self.candidate("needs_more_learning", "图像和语言输入")
+        value["evaluations"][0]["assessment"] = "correct"
+        value["evaluations"].append({"question_id": "q2", "assessment": q2_assessment, "answer_quote": q2_quote,
+                                     "reference_answer": "输出连续动作。", "feedback": "按真实回答判断。"})
+        return value
+
+    def test_unanswered_question_in_batch_cannot_be_graded_from_thin_air(self):
+        ask_two = response("ask_verification_questions", {"questions": [
+            {"question": "输入是什么？", "goal": self.plan["goal"]}, {"question": "输出是什么？", "goal": self.plan["goal"]}]})
+        runner = self.runner(lambda *a, **kw: ask_two)
+        result = self.start(runner)
+        replies = iter([response("propose_record", self.two_question_candidate("correct", "输出连续动作")),
+                        response("propose_record", self.two_question_candidate("correct", "")),
+                        response("propose_record", self.two_question_candidate("insufficient_evidence", ""))])
+        errors = []
+        def model(history, *a, **kw):
+            if json.loads(history[-1]["output"]).get("error"):
+                errors.append(json.loads(history[-1]["output"])["message"])
+            return next(replies)
+        runner.generator = model
+        # The user answers only q1; the whole reply is still stored on both questions.
+        result = runner.resume(result["run_id"], "q1：图像和语言输入")
+        self.assertEqual("awaiting_finish", result["status"])
+        self.assertEqual(2, len(errors))
+        self.assertIn("q2: answer_quote is not a verbatim excerpt", errors[0])
+        self.assertIn("q2: answer_quote is empty", errors[1])
+        record = json.loads(Path(runner.finish(result["run_id"])["record_paths"][0]).read_text(encoding="utf-8"))
+        self.assertEqual("insufficient_evidence", record["content"]["evaluations"][1]["assessment"])
+
+    def test_answer_after_clarification_counts_and_earlier_text_does_not(self):
+        runner = self.runner(lambda *a, **kw: self.ask())
+        result = self.start(runner)
+        runner.generator = lambda *a, **kw: response("talk_to_user", {"message": "问的是模型的输入输出。", "question": "请再回答一次。"})
+        result = runner.resume(result["run_id"], "不太懂题目意思")
+        runner.generator = lambda *a, **kw: response("propose_record", self.candidate(quote="输出连续动作"))
+        result = runner.resume(result["run_id"], "图像和语言输入，输出连续动作。")
+        self.assertEqual("awaiting_finish", result["status"])
+        state = runner.load(result["run_id"])
+        # The original request (before the question was asked) is not an answer.
+        with self.assertRaises(ValueError):
+            RecordStore(self.root, self.root, runner.library).validate_candidate(state, self.candidate(quote="请验证理解"))
 
     def test_verification_requires_saved_plan(self):
         runner = BehaviorRunner(output_root=self.root)

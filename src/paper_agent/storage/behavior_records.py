@@ -94,6 +94,21 @@ class RecordStore:
             raise ValueError("Assess every actual question exactly once.")
         if candidate["assessment"] == "passed" and any(e["assessment"] != "correct" for e in candidate["evaluations"]):
             raise ValueError("Cannot pass with partial, incorrect, or insufficient answers.")
+        by_id = {q["id"]: q for q in questions}
+        for evaluation in candidate["evaluations"]:
+            question = by_id[evaluation["question_id"]]
+            quote = normalize(evaluation["answer_quote"])
+            if not quote:
+                if evaluation["assessment"] != "insufficient_evidence":
+                    raise ValueError(evaluation["question_id"] + ": answer_quote is empty. Quote the user's actual words this "
+                                     "assessment is based on, or assess insufficient_evidence if the user did not answer it.")
+                continue
+            # A batch reply is stored whole on each question; follow-up replies (after clarification) also count.
+            replies = [m["text"] for m in state.get("messages", [])[question["asked_at"]:] if m["role"] == "user"] \
+                if "asked_at" in question else [question["user_answer"]]
+            if not any(quote in normalize(text) for text in replies):
+                raise ValueError(evaluation["question_id"] + ": answer_quote is not a verbatim excerpt of the user's replies "
+                                 "to this question. Copy the exact words, or assess insufficient_evidence.")
 
     def save(self, state, candidate):
         self.validate_candidate(state, candidate)
