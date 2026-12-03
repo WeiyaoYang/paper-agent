@@ -84,7 +84,7 @@ def main():
             command.add_argument("--start", type=int, default=1)
             command.add_argument("--end", type=int)
         if name == "export":
-            command.add_argument("--output", type=Path, default=root / "data" / "artifacts" / "exports")
+            command.add_argument("--output", type=Path, help="Default: <data>/artifacts/exports.")
     args = parser.parse_args()
     if args.command == "parse":
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -147,7 +147,7 @@ def main():
         elif args.command == "read":
             result = lib.read(args.paper_id, args.start, args.end)
         else:
-            result = lib.export(args.paper_id, args.output)
+            result = lib.export(args.paper_id, args.output or args.data / "artifacts" / "exports")
         print(json.dumps({"ok": True, "result": result}, ensure_ascii=False, indent=2))
         return 0
     except ValidationError as exc:

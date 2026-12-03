@@ -3,6 +3,7 @@
 import html
 import json
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSize, Qt, QThread, QTimer, QUrl, Signal
@@ -43,7 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from paper_agent.agent.planning import ROOT
+from paper_agent.agent.planning import ROOT, PlanningError
 from paper_agent.agent.session import LearningSession
 from paper_agent.app.chat import chat_lock
 from paper_agent.app.desktop_store import DesktopStore
@@ -126,8 +127,6 @@ def ui_icon(name, color=MUTED):
         "new": '<path d="M13 5H5v14h14v-8M10 14l1-4 7-7 3 3-7 7-4 1z"/>',
         "folder": '<path d="M3 7V5h6l2 2h10v13H3z"/>',
         "folder-plus": '<path d="M3 7V5h6l2 2h10v13H3zM12 11v6m-3-3h6"/>',
-        "chat": '<path d="M4 4h16v12H9l-5 4zM8 8h8M8 12h5"/>',
-        "clock": '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
         "settings": '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>'
         '<path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
         "import": '<path d="M12 3v12m-4-4 4 4 4-4M4 15v6h16v-6"/>',
@@ -561,7 +560,7 @@ class Window(QMainWindow):
             remember(self.tree.topLevelItem(index))
         self.tree.clear()
 
-        def section(title, name, icon):
+        def section(title, name):
             node = QTreeWidgetItem([title])
             node.setData(0, Qt.UserRole, ("section", name))
             node.setFlags(Qt.ItemIsEnabled)
@@ -573,8 +572,8 @@ class Window(QMainWindow):
             self.tree.addTopLevelItem(node)
             return node
 
-        folder_section = section("文件夹", "folders", "folder")
-        recent_section = section("最近", "recent", "clock")
+        folder_section = section("文件夹", "folders")
+        recent_section = section("最近", "recent")
         folders = {}
         for item in self.store.value["folders"]:
             node = QTreeWidgetItem([item["title"]])
@@ -920,26 +919,28 @@ def main():
         )
     )
     configure_appearance(app)
-    window = Window()
-    window.show()
-    if window.first_setup:
-        QTimer.singleShot(
-            0,
-            lambda: QMessageBox.information(
-                window,
-                "首次使用",
-                "已自动创建数据目录和空白画像、知识框架。\n"
-                "请先编辑 data/results/1profile/current.json 和 data/results/2knowledgeframework/knowledge.txt，"
-                "填写自己的情况。未知掌握程度不会被推断为已掌握。\n"
-                "随后导入 PDF 并输入学习要求。首次发送时可配置自己的 OpenAI API Key。",
-            ),
-        )
-    try:
-        with chat_lock(ROOT / "data/runs/desktop"):
-            result = app.exec()
-    except Exception:
-        QMessageBox.information(window, "工作台已打开", "另一个工作台窗口正在运行，请使用已有窗口。")
-        result = 1
+    with ExitStack() as stack:
+        # Take the single-window lock before building the UI, so a second launch opens nothing.
+        try:
+            stack.enter_context(chat_lock(ROOT / "data/runs/desktop"))
+        except PlanningError:
+            QMessageBox.information(None, "工作台已打开", "另一个工作台窗口正在运行，请使用已有窗口。")
+            sys.exit(1)
+        window = Window()
+        window.show()
+        if window.first_setup:
+            QTimer.singleShot(
+                0,
+                lambda: QMessageBox.information(
+                    window,
+                    "首次使用",
+                    "已自动创建数据目录和空白画像、知识框架。\n"
+                    "请先编辑 data/results/1profile/current.json 和 data/results/2knowledgeframework/knowledge.txt，"
+                    "填写自己的情况。未知掌握程度不会被推断为已掌握。\n"
+                    "随后导入 PDF 并输入学习要求。首次发送时可配置自己的 OpenAI API Key。",
+                ),
+            )
+        result = app.exec()
     sys.exit(result)
 
 

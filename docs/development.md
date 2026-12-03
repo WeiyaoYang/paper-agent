@@ -23,6 +23,8 @@ uv pip install --python .venv\Scripts\python.exe -e '.[models,desktop,docling,de
 | `build` | PyInstaller 便携版构建 |
 | `dev` | ruff 代码检查与格式化 |
 
+程序从源码目录读取 `prompts/`、`behaviors/`、`schemas/`、`config/` 和 `data/`，因此必须以可编辑方式（`-e`）安装，或使用便携版；普通 `pip install .` 安装后无法运行。
+
 只用终端时可以不装 `desktop`。不装 `docling` 时，用 `--backend pdfplumber` 做轻量解析。
 
 `paper_agent` 包在导入时会把 HuggingFace、torch、uv、pip 的缓存和 `TEMP` 指向项目内的 `.cache/` 和 `tmp/`（见 `runtime.py`），让便携版和源码版都不写入项目目录之外。

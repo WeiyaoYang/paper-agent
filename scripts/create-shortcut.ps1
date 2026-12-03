@@ -9,6 +9,8 @@ $agentShortcut = $agentShell.CreateShortcut((Join-Path $agentDesktop 'Agent Work
 $agentShortcut.TargetPath = $agentPython
 $agentShortcut.Arguments = '"' + $agentLauncher.FullName + '"'
 $agentShortcut.WorkingDirectory = $agentProjectRoot
-$agentShortcut.IconLocation = $agentPython + ',0'
+$agentIcon = Join-Path $agentProjectRoot 'assetspp-icon-cutout.ico'
+if (-not (Test-Path -LiteralPath $agentIcon)) { $agentIcon = $agentPython }
+$agentShortcut.IconLocation = $agentIcon + ',0'
 $agentShortcut.Save()
 Write-Host 'Created Agent Workbench shortcut on your desktop.'

@@ -10,5 +10,14 @@ try:
     main()
 except Exception:
     import ctypes
+    import traceback
 
-    ctypes.windll.user32.MessageBoxW(None, "工作台启动失败。请使用项目虚拟环境并安装 desktop 依赖。", "Agent 工作台", 16)
+    log = Path(__file__).resolve().parent / "tmp/startup-error.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(traceback.format_exc(), encoding="utf-8")
+    ctypes.windll.user32.MessageBoxW(
+        None,
+        "工作台启动失败，错误详情已保存到 tmp/startup-error.log。请确认已运行 scripts/install.ps1。",
+        "Agent 工作台",
+        16,
+    )
