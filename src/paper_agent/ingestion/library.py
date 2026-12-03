@@ -1,7 +1,9 @@
 """Persistent paper registry and page extraction. No model calls required."""
 
+import contextlib
 import hashlib
 import json
+import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,6 +20,82 @@ LIMITATIONS = [
     "Multi-column reading order may be incorrect; verify against the PDF.",
     "No OCR: scanned pages may have no extracted text.",
 ]
+
+
+ARXIV_ID = re.compile(r"^(arxiv:)?\d{4}\.\d{4,5}(v\d+)?$", re.IGNORECASE)
+JUNK_TITLE = re.compile(r"^(untitled|abstract|microsoft word\b|title\b)|\.(pdf|docx?|tex|dvi)$", re.IGNORECASE)
+
+
+def clean_title(text):
+    """Return a usable paper title, or None for empty, filename-like or placeholder text."""
+    if not isinstance(text, str):
+        return None
+    title = " ".join(text.split())
+    if not 8 <= len(title) <= 300 or ARXIV_ID.match(title) or JUNK_TITLE.search(title):
+        return None
+    if sum(ch.isalpha() for ch in title) < 4:
+        return None
+    return title
+
+
+def metadata_title(pdf):
+    """The Title field of the PDF's document information, if any."""
+    try:
+        return (pdf.metadata or {}).get("Title")
+    except Exception:
+        return None
+
+
+def largest_font_line(page):
+    """Lines in the top half of a pdfplumber page that contain its largest characters; usually the title."""
+    try:
+        chars = [c for c in page.chars if c["text"].strip() and c.get("upright", True) and c["top"] < page.height / 2]
+        # A size used by only a few characters is a drop cap or a stamp, not a title.
+        sizes = [
+            size
+            for size in {round(c["size"], 1) for c in chars}
+            if sum(abs(c["size"] - size) < 0.5 for c in chars) >= 4
+        ]
+        if not sizes:
+            return None
+        size = max(sizes)
+        spans = sorted((c["top"], c["bottom"]) for c in chars if abs(c["size"] - size) < 0.5)
+        # Keep only the first group of nearby lines, so a matching heading lower down is not appended.
+        title_spans = [spans[0]]
+        for top, bottom in spans[1:]:
+            if top > max(b for _, b in title_spans) + size:
+                break
+            title_spans.append((top, bottom))
+        words = [
+            w
+            for w in page.extract_words()
+            if any(top <= (w["top"] + w["bottom"]) / 2 <= bottom for top, bottom in title_spans)
+        ]
+    except Exception:
+        return None
+    return " ".join(w["text"] for w in words) or None
+
+
+def pdf_title(path):
+    """Title from a PDF's metadata or its first page's largest text, without a full parse."""
+    try:
+        import pdfplumber
+
+        with pdfplumber.open(path) as pdf:
+            candidates = [metadata_title(pdf), largest_font_line(pdf.pages[0]) if pdf.pages else None]
+    except Exception:
+        return None
+    return choose_title([], candidates)
+
+
+def choose_title(blocks, candidates=()):
+    """First usable title: a page-1 heading from the parser, then the given fallbacks in order."""
+    headings = [b["text"] for b in blocks if b.get("pdf_page") == 1 and b.get("type") in ("title", "section_header")]
+    for text in [*headings[:1], *candidates]:
+        title = clean_title(text)
+        if title:
+            return title
+    return None
 
 
 class LibraryError(Exception):
@@ -65,11 +143,16 @@ class Library:
         destination = self.directory / "papers" / (paper_id + ".pdf")
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, destination)
+        title_source = "user" if title else "filename"
+        if not title:
+            title = pdf_title(destination)
+            title_source = "pdf" if title else "filename"
         stamp = now()
         paper = dict(
             id=paper_id,
             sha256=digest,
             title=title or path.stem,
+            title_source=title_source,
             source=source,
             pdf_path=str(destination),
             status="unprocessed",
@@ -151,6 +234,7 @@ class Library:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != paper["sha256"]:
                     raise LibraryError("source_changed", "PDF changed after import; import the new file separately.")
             pages = []
+            title_candidates = []
             run_id = "parse_" + uuid4().hex
             metadata = {"backend": backend, "limitations": LIMITATIONS, "blocks": [], "partial": False}
             if backend == "docling":
@@ -166,8 +250,13 @@ class Library:
                     (f"{paper_id}:page:{p['pdf_page']}", paper_id, p["pdf_page"], p["text"], p["warning"])
                     for p in metadata.pop("pages")
                 ]
+                if paper.get("title_source") == "filename":
+                    with contextlib.suppress(Exception), pdfplumber.open(path) as pdf:
+                        title_candidates.append(metadata_title(pdf))
             else:
                 with pdfplumber.open(path) as pdf:
+                    if paper.get("title_source") == "filename" and pdf.pages:
+                        title_candidates += [metadata_title(pdf), largest_font_line(pdf.pages[0])]
                     for number, page in enumerate(pdf.pages, 1):
                         warning = None
                         try:
@@ -193,6 +282,10 @@ class Library:
                 "limitations": metadata["limitations"],
             }
             self._save(self.contents / paper_id / (run_id + ".json"), content)
+            if paper.get("title_source") == "filename":
+                title = choose_title(blocks, title_candidates)
+                if title:
+                    paper.update(title=title, title_source="pdf")
             paper.update(
                 status=status,
                 page_count=len(pages),

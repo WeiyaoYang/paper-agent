@@ -19,6 +19,14 @@
       "type": "string",
       "minLength": 1
     },
+    "title_source": {
+      "description": "标题来源：user 为导入时指定，filename 为文件名（解析后会尝试替换为论文真实标题），pdf 为从论文中识别。缺省视为 user。",
+      "enum": [
+        "user",
+        "filename",
+        "pdf"
+      ]
+    },
     "source": {
       "type": [
         "string",

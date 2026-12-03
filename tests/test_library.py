@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from paper_agent.ingestion.library import Library, LibraryError
+from paper_agent.ingestion.library import Library, LibraryError, clean_title
 
 
 class LibraryTests(unittest.TestCase):
@@ -119,6 +119,66 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(10, second["blocks"][0]["bbox"]["l"])
         self.assertEqual(["test limitation"], second["limitations"])
         self.assertEqual(2, len(list((self.lib.contents / paper_id).glob("*.json"))))
+
+    def test_title_candidates_reject_filenames_and_placeholders(self):
+        self.assertEqual("A Time Series Is Worth 64 Words", clean_title("  A Time Series\nIs Worth 64 Words "))
+        placeholders = ("2211.14730v2", "arXiv:2407.13278", "Untitled", "Microsoft Word - draft.docx", "paper.pdf", "")
+        for text in (*placeholders, None):
+            self.assertIsNone(clean_title(text))
+
+    def test_parse_replaces_filename_title_but_keeps_given_title(self):
+        def line(text, size, top):
+            return [{"text": ch, "size": size, "top": top, "bottom": top + size} for ch in text]
+
+        # A drop cap is larger than the title but too short to count; the author line is smaller.
+        chars = line("T", 30.0, 300) + line("Deep Models", 18.0, 50) + line("Author", 10.0, 90)
+        words = [
+            {"text": "Deep", "top": 50, "bottom": 68},
+            {"text": "Models", "top": 50, "bottom": 68},
+            {"text": "Author", "top": 90, "bottom": 100},
+        ]
+        page = SimpleNamespace(
+            extract_text=lambda **kw: "Deep Models", extract_words=lambda **kw: words, chars=chars, height=800
+        )
+        named = self.lib.import_pdf(self.pdf, title="My name")["paper"]
+        self.assertEqual("user", named["title_source"])
+        # The fixture is not a readable PDF, so import falls back to the file name.
+        other = self.root / "2211.14730v2.pdf"
+        other.write_bytes(b"%PDF-1.5\nother")
+        paper = self.lib.import_pdf(other)["paper"]
+        self.assertEqual(("2211.14730v2", "filename"), (paper["title"], paper["title_source"]))
+        with patch("pdfplumber.open") as opened:
+            opened.return_value.__enter__.return_value.pages = [page]
+            opened.return_value.__enter__.return_value.metadata = {"Title": "Untitled"}
+            self.lib.parse(named["id"])
+            result = self.lib.parse(paper["id"])
+            third = self.root / "third.pdf"
+            third.write_bytes(b"%PDF-1.5\nthird")
+            imported = self.lib.import_pdf(third)["paper"]
+        self.assertEqual("My name", self.lib.get(named["id"])["title"])
+        self.assertEqual(("Deep Models", "pdf"), (result["paper"]["title"], result["paper"]["title_source"]))
+        self.assertEqual(("Deep Models", "pdf"), (imported["title"], imported["title_source"]))
+
+    def test_docling_heading_becomes_title(self):
+        paper_id = self.imported()
+        converted = {
+            "pages": [{"pdf_page": 1, "text": "Flow Models for Robots", "warning": None}],
+            "blocks": [
+                {
+                    "pdf_page": 1,
+                    "order": 0,
+                    "type": "section_header",
+                    "text": "Flow Models for Robots",
+                    "bbox": {"l": 1, "t": 2, "r": 3, "b": 4},
+                }
+            ],
+            "limitations": [],
+            "partial": False,
+            "backend": "docling",
+        }
+        with patch("paper_agent.ingestion.docling_backend.convert", return_value=converted):
+            self.lib.parse(paper_id, backend="docling")
+        self.assertEqual("Flow Models for Robots", self.lib.get(paper_id)["title"])
 
 
 if __name__ == "__main__":

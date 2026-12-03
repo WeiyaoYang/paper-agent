@@ -74,7 +74,7 @@ API Key 只放在 `config/.env.local`（`OPENAI_API_KEY`），不写入 toml 文
 
 ```powershell
 .\scripts\run.ps1 list
-.\scripts\run.ps1 import 'paper.pdf' --title '论文标题' --source '来源链接'
+.\scripts\run.ps1 import 'paper.pdf' [--title '论文标题'] [--source '来源链接']
 .\scripts\run.ps1 show PAPER_ID
 .\scripts\run.ps1 check PAPER_ID
 .\scripts\run.ps1 parse PAPER_ID [--backend pdfplumber] [--formula]
@@ -83,6 +83,8 @@ API Key 只放在 `config/.env.local`（`OPENAI_API_KEY`），不写入 toml 文
 .\scripts\run.ps1 profile
 .\scripts\run.ps1 model-config
 ```
+
+不指定 `--title` 时，标题从 PDF 中自动识别（元数据或首页最大字号的文字），识别不出才用文件名，解析后会再尝试一次；指定的标题不会被覆盖。
 
 `--formula` 会启用 Docling 的公式模型，需要额外下载，尚未充分验证。
 
