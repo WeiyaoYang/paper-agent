@@ -1,6 +1,6 @@
 # 知识记录行为
 
-标识：knowledge-recording。状态：已接入单行为入口、交互、候选记录和本地结束保存；已由统一 chat 入口按实际目标自主选择。
+标识：knowledge-recording。
 
 ## 用途与选择
 

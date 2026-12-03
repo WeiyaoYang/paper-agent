@@ -1,6 +1,6 @@
 # 论文材料准备
 
-标识：material-preparation。状态：说明已定义，底层本地能力可用；规划入口自动加载本说明并检查已有材料；缺失材料仍需用户通过本地命令准备，导入与解析尚未暴露给模型。
+标识：material-preparation。规划开始前由程序检查已有材料；导入与解析由用户在本地完成，不作为模型工具提供。
 
 ## 用途与触发
 
@@ -22,7 +22,7 @@
 
 ## 可复用程序能力
 
-Library.list_papers/get：查登记；import_pdf：复制归档与去重；check：只读检查；parse：提取与保存新版本；read：读取指定页；export：按需导出副本。规划阶段已把 read 包装为 read_paper_pages 模型工具；其余能力仍为本地命令。材料就绪检查由程序在开始时执行。
+Library.list_papers/get：查登记；import_pdf：复制归档与去重；check：只读检查；parse：提取与保存新版本；read：读取指定页；export：按需导出副本。模型可用的只有对应 read 的 read_paper_pages；其余为本地命令。材料就绪检查由程序在开始时执行。
 
 ## 信息产出与权限
 
