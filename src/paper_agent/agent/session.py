@@ -8,10 +8,16 @@ from uuid import uuid4
 from jsonschema import Draft202012Validator
 
 from paper_agent.agent.behavior import BehaviorRunner
-from paper_agent.agent.planning import Planner, PlanningError, ROOT, BEHAVIORS, api_schema, object_schema
+from paper_agent.agent.planning import Planner, PlanningError, ROOT, BEHAVIORS, api_schema, incomplete_code, object_schema
 from paper_agent.agent.review import LearningReviewer
 from paper_agent.models.client import generate_text
 from paper_agent.storage.json_files import write_json
+
+ERROR_MESSAGES = {
+    "output_truncated": "模型输出达到 max_output_tokens 上限被截断（推理 token 也计入上限），未自动重试。"
+                        "可调大 config/planning.toml 中的 max_output_tokens 后新开会话",
+    "incomplete_response": "模型返回不完整（非输出上限原因，可能是内容过滤或服务端问题），未自动重试。请查看运行记录",
+}
 
 LABELS = {"reading": "阅读", "discussion": "探讨", "qa": "问答", "knowledge-recording": "知识记录", "verification": "理解验证"}
 
@@ -145,7 +151,7 @@ class LearningSession:
             path = self.path(self.state["session_id"]).parent / ("selection-" + str(self.state["model_calls"]) + ".json")
             write_json(path, response)
             if response["status"] != "completed":
-                raise PlanningError("incomplete_selection", "Behavior selection was incomplete.")
+                raise PlanningError(incomplete_code(response), "Behavior selection was incomplete.")
             choice = json.loads(response["text"])
             Draft202012Validator(SELECTION_SCHEMA).validate(choice)
         self.state.pop("selection_pending", None)
@@ -162,7 +168,7 @@ class LearningSession:
             self.event("本次目标：" + plan["goal"] + "\n建议安排：\n" + "\n".join(str(i) + ". " + step["description"] for i, step in enumerate(plan["plan"], 1)))
             self.state.update(phase="selecting", status="active")
         else:
-            raise PlanningError("planning_stopped", "Planning status: " + result["status"])
+            raise PlanningError(result.get("error_code", "planning_stopped"), "Planning status: " + result["status"])
         self.save()
 
     def accept_behavior(self, result):
@@ -181,7 +187,7 @@ class LearningSession:
             self.event("本行为记录已保存。")
             self.state.update(phase="reviewing" if result["kind"] == "verification" else "selecting", status="active")
         else:
-            raise PlanningError("behavior_stopped", "Behavior status: " + result["status"])
+            raise PlanningError(result.get("error_code", "behavior_stopped"), "Behavior status: " + result["status"])
         self.save()
 
     def advance(self):
@@ -231,7 +237,8 @@ class LearningSession:
                     return self.state
             raise PlanningError("transition_limit", "Too many automatic transitions.")
         except Exception as exc:
-            self.state.update(status="blocked", error=self.state.get("error") or getattr(exc, "code", "invalid_state_or_storage"))
+            code = getattr(exc, "code", "invalid_state_or_storage")
+            self.state.update(status="blocked", error=self.state.get("error") or ERROR_MESSAGES.get(code, code))
             self.save()
             return self.state
 

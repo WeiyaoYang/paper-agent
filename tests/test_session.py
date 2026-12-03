@@ -153,6 +153,21 @@ class SessionTests(unittest.TestCase):
         learning = json.loads(next((self.data / "runs/learning").glob("*.json")).read_text(encoding="utf-8"))
         self.assertEqual("ended_early", learning["learning_status"])
 
+    def test_truncated_output_blocks_with_readable_reason_and_no_replay(self):
+        real = self.model
+        for reason, expected in (("max_output_tokens", "max_output_tokens"), ("content_filter", "非输出上限")):
+            def truncated(prompt, instructions, **kwargs):
+                if "tools" in kwargs and "submit_plan" in {t["name"] for t in kwargs["tools"]}:
+                    return {"status": "incomplete", "incomplete_reason": reason, "output": []}
+                return real(prompt, instructions, **kwargs)
+            session = LearningSession(self.data, generator=truncated)
+            session.create(self.paper["id"], "学习目标")
+            self.assertEqual("blocked", session.state["status"])
+            self.assertIn(expected, session.state["error"])
+            count = session.state["model_calls"]
+            session.open(session.state["session_id"])
+            self.assertEqual(count, session.state["model_calls"])
+
     def test_bad_selector_output_stops_without_replaying(self):
         real = self.model
         def bad(prompt, instructions, **kwargs):

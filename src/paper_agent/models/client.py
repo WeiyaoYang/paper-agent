@@ -94,6 +94,10 @@ def generate_text(prompt, instructions, *, config=None, env_file=None, usage_pat
         if tools is not None:
             result["output"] = [item.model_dump(mode="json", exclude_none=True) for item in response.output]
         if response.status != "completed":
+            # e.g. "max_output_tokens" (reasoning tokens count toward it) or "content_filter".
+            reason = getattr(getattr(response, "incomplete_details", None), "reason", None)
+            if reason:
+                result["incomplete_reason"] = record["incomplete_reason"] = reason
             result["warning"] = "Response is incomplete; inspect output limits or provider status before retrying."
         elif not text.strip() and not any(item.get("type") == "function_call" for item in result.get("output", [])):
             result["warning"] = "No text returned; the model may have refused or produced no visible answer."

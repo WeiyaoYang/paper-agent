@@ -41,6 +41,11 @@ def api_schema(value):
     return result
 
 
+def incomplete_code(response):
+    """Distinguish an output-limit truncation from other incomplete responses."""
+    return "output_truncated" if response.get("incomplete_reason") == "max_output_tokens" else "incomplete_response"
+
+
 TOOL_ERROR_HINT = ("Fix the call and retry within the remaining budget. Use the exact supplied IDs; "
                    "plans must include verification; verification needs actual answered questions and "
                    "cannot pass partial/incorrect answers.")
@@ -176,7 +181,9 @@ class Planner:
                 raise PlanningError(state["error_code"], "Model run stopped; inspect run " + state["run_id"] + ". No automatic retry.") from None
             write_json(self.state_path(state["run_id"]).parent / f"response-{state['calls']}.json", response)
             if response["status"] != "completed":
-                state.update(status="incomplete")
+                state.update(status="incomplete", error_code=incomplete_code(response))
+                if response.get("incomplete_reason"):
+                    state["incomplete_reason"] = response["incomplete_reason"]
                 self.save(state)
                 return self.result(state)
             output = response.get("output", [])

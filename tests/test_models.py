@@ -87,3 +87,8 @@ class ModelTests(unittest.TestCase):
             self.assertIn("warning", result)
             self.assertEqual(1024, result["usage"]["output_tokens"])
             self.assertEqual(1, create.call_count)
+            self.assertNotIn("incomplete_reason", result)
+            response.incomplete_details = SimpleNamespace(reason="max_output_tokens")
+            result = self.call()
+            self.assertEqual("max_output_tokens", result["incomplete_reason"])
+            self.assertIn('"incomplete_reason": "max_output_tokens"', self.log.read_text(encoding="utf-8").splitlines()[-1])

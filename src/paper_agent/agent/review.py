@@ -7,7 +7,7 @@ from uuid import uuid4
 from jsonschema import Draft202012Validator
 
 from paper_agent.agent.behavior import BehaviorRunner
-from paper_agent.agent.planning import Planner, PlanningError, ROOT, api_schema, object_schema
+from paper_agent.agent.planning import Planner, PlanningError, ROOT, api_schema, incomplete_code, object_schema
 from paper_agent.models.client import generate_text
 from paper_agent.storage.behavior_records import RecordStore, schema
 from paper_agent.storage.json_files import write_json
@@ -93,7 +93,7 @@ class LearningReviewer:
                                       usage_path=self.output / "logs/model-usage.jsonl")
             write_json(review_path.parent / "response.json", response)
             if response["status"] != "completed":
-                raise PlanningError("incomplete_review", "Review output is incomplete; no automatic retry.")
+                raise PlanningError(incomplete_code(response), "Review output is incomplete; no automatic retry.")
             reason = json.loads(response["text"])
             Draft202012Validator(REASON_SCHEMA).validate(reason)
             asked = {q["id"] for q in verification_state["verification_questions"]}
