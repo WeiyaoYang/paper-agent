@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          activate-environment: true
+
+      - name: Install
+        run: uv pip install -e ".[models,desktop,dev]"
+
+      - name: Lint
+        run: ruff check src tests scripts
+
+      - name: Format
+        run: ruff format --check src tests scripts
+
+      - name: Test
+        run: python -m unittest discover -s tests -v
