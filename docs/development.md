@@ -51,19 +51,7 @@ uv pip install --python .venv\Scripts\python.exe -e '.[models,desktop,docling,de
 
 ## 3. 项目结构
 
-| 路径 | 内容 |
-|---|---|
-| `src/paper_agent/` | 源码，模块职责见 [架构说明](architecture.md#源码目录) |
-| `prompts/` | 总规则（agent-policy）、调度（dispatch）、复盘（learning-review）指令 |
-| `behaviors/` | 各学习行为与辅助阶段的说明，见 [行为说明](../behaviors/README.md) |
-| `schemas/` | JSON Schema 与合成样例，见 [数据结构](../schemas/README.md) |
-| `config/` | `planning.toml`（学习流程所用模型参数）、`model.toml`（连通测试）、`.env.example` |
-| `templates/` | 首次初始化用的空白画像与知识框架 |
-| `assets/` | 公开素材（`default-agent.svg`）；私人图标与插画只保留在本机，已被 Git 忽略 |
-| `scripts/` | 安装、启动、快捷方式、源码导出、便携版构建 |
-| `tests/` | 离线测试 |
-| `docs/` | 文档；`docs/design/` 为尚未实现的设计草案 |
-| `data/` | 本机数据，只有 `data/README.md` 纳入版本管理 |
+每个目录和文件的作用见 [README 的项目结构](../README.md#项目结构)。源码模块的设计职责见 [架构说明](architecture.md#源码目录)。
 
 ## 4. 模型配置
 

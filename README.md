@@ -78,6 +78,92 @@ API Key 保存在 `config/.env.local`（已被 Git 忽略）；可在首次发�
 - 尚未实现：跨论文检索（RAG 仍在[设计阶段](docs/design/rag.md)）、画像和知识框架的自动更新、被中断会话的一键恢复。
 - 目前只提供并验证了 Windows 版本。
 
+## 项目结构
+
+```text
+paper-agent/
+├─ src/paper_agent/        程序源码
+├─ prompts/  behaviors/    发给模型的规则与行为说明
+├─ schemas/                数据格式约定（JSON Schema）
+├─ config/  templates/  assets/
+├─ scripts/                安装、启动、打包、发布
+├─ tests/                  离线测试
+├─ docs/                   文档
+└─ data/                   本机数据（不进 Git）
+```
+
+### 源码 `src/paper_agent/`
+
+| 文件 | 作用 |
+|---|---|
+| `agent/session.py` | 学习会话的总控：状态机（规划 → 选择行为 → 执行 → 复盘 → 结束决定）、调度下一行为、全会话调用上限、用户命令 |
+| `agent/planning.py` | 制定学习规划；所有带工具的模型调用共用的有界循环；工具被拒时返回给模型的具体原因；读页结果的精简视图 |
+| `agent/behavior.py` | 执行单个行为（阅读、问答、探讨、知识记录、理解验证）：工具交互、候选记录、确认保存、验证题号、结束决定 |
+| `agent/review.py` | 验证后复盘：生成学习结果、汇总实际产生的记录，未通过时生成下一版规划 |
+| `app/desktop.py`、`app/desktop_store.py` | 桌面工作台界面，以及聊天标题、文件夹、显示历史的保存 |
+| `app/chat.py` | 终端对话界面；保证同一数据目录只有一个学习会话的文件锁 |
+| `app/cli.py` | 命令行入口：`chat`、`import`、`parse`、`export` 等子命令 |
+| `ingestion/` | PDF 归档与去重、Docling / pdfplumber 解析、按页读取、材料检查、导出 |
+| `models/client.py` | OpenAI API 调用、模型配置校验、错误归类、用量日志 |
+| `memory/profile.py` | 读取并检查个人画像（只读） |
+| `storage/` | 原子写入 JSON；保存行为记录前核对引文、判分依据和归属 |
+| `bootstrap.py` | 首次运行时创建 `data/` 目录和空白画像、知识框架 |
+| `paths.py`、`runtime.py` | 定位项目根目录（源码或便携版）；把缓存和临时文件限定在项目目录内 |
+
+### 给模型的指令与数据约定
+
+| 路径 | 作用 |
+|---|---|
+| `prompts/agent-policy.md` | 总规则，每次调用模型都会发送 |
+| `prompts/dispatch.md`、`prompts/learning-review.md` | 选择下一行为、学习复盘时的指令 |
+| `behaviors/*.md` | 每种行为一份说明：何时选用、可用工具、产出什么。见 [行为说明](behaviors/README.md) |
+| `schemas/*.schema.json` | 每类记录、候选记录和会话状态的字段约定；`examples/` 是检索契约的合成样例。见 [数据结构](schemas/README.md) |
+
+### 配置、模板与素材
+
+| 路径 | 作用 |
+|---|---|
+| `config/planning.toml` | 学习流程使用的模型、推理强度、输出上限、超时 |
+| `config/model.toml` | 仅用于 `model-test` 连通测试 |
+| `config/.env.example` | API Key 填写模板；真实密钥放在 `config/.env.local`（不进 Git） |
+| `templates/` | 首次初始化时复制的空白画像与知识框架 |
+| `assets/` | 公开素材：默认插图 `default-agent.svg`、下拉箭头 `chevron-down.svg`；本机私人图片被 Git 忽略 |
+
+### 脚本 `scripts/`
+
+| 文件 | 作用 |
+|---|---|
+| `install.ps1` | 一键安装：创建 `.venv`、安装依赖、初始化 `data/` |
+| `run.ps1` | 运行命令的入口，如 `.\scripts\run.ps1 chat` |
+| `env.ps1` | 把缓存、临时目录和 `PYTHONPATH` 限定在项目内，被其他脚本调用 |
+| `create-shortcut.ps1` | 在桌面创建工作台快捷方式 |
+| `build-portable.ps1`、`portable.spec`、`portable_entry.py`、`sanitize-portable.py`、`archive-portable.py` | 构建 Windows 便携版：PyInstaller 配置、入口与离线自检、修复已知打包问题、按白名单打包 ZIP |
+| `release.ps1` | 按白名单导出不含私人数据的源码包 |
+
+### 根目录文件
+
+| 文件 | 作用 |
+|---|---|
+| `启动工作台.vbs` | 双击启动桌面工作台（不弹出控制台窗口） |
+| `启动工作台.pyw` | 实际启动界面；失败时把错误写入 `tmp/startup-error.log` |
+| `pyproject.toml` | 项目信息、依赖分组、ruff 代码规范配置 |
+| `uv.toml` | 让 uv 的缓存放在项目内 |
+| `CHANGELOG.md`、`LICENSE` | 版本变化、MIT 许可证 |
+| `.github/workflows/ci.yml` | 推送后在 Windows 上自动运行代码检查与离线测试 |
+| `.gitignore`、`.gitattributes`、`.editorconfig` | 忽略规则、换行符统一、编辑器格式 |
+
+### 本机生成、不进 Git
+
+| 路径 | 内容 |
+|---|---|
+| `data/` | **你的全部学习数据**：`results/` 十类正式成果（画像、知识框架、规划、论文、各类记录），`papers/` PDF 原件，`runs/` 会话与过程记录，`logs/` 调用日志。见 [数据目录](data/README.md)。备份时复制整个目录 |
+| `config/.env.local` | 你的 API Key |
+| `.venv/`、`.runtime/` | Python 虚拟环境与 Python 本体 |
+| `.cache/` | 下载缓存，包括 Docling 解析模型 |
+| `build/`、`dist/`、`tmp/` | 打包中间产物、成品与临时文件 |
+
+除 `data/` 和 `.env.local` 外，以上内容都可以删除后重新生成。
+
 ## 文档
 
 | 文档 | 内容 |
