@@ -7,6 +7,11 @@ from uuid import uuid4
 from paper_agent.storage.json_files import write_json
 
 
+def short_title(goal, limit=60):
+    line = goal.strip().splitlines()[0] if goal.strip() else "新聊天"
+    return line if len(line) <= limit else line[:limit].rstrip() + "…"
+
+
 class DesktopStore:
     def __init__(self, data):
         self.data = Path(data)
@@ -36,7 +41,9 @@ class DesktopStore:
         )
 
     def meta(self, state):
-        return self.value["chats"].setdefault(state["session_id"], {"title": state["goal"][:36], "folder": None})
+        return self.value["chats"].setdefault(
+            state["session_id"], {"title": short_title(state["goal"]), "folder": None}
+        )
 
     def history(self, state):
         meta = self.meta(state)

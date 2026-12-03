@@ -25,7 +25,7 @@ with ZipFile(args.archive, "w", compression=ZIP_DEFLATED, compresslevel=4, allow
         relative = path.relative_to(args.folder)
         if relative.parts[0] not in allowed_folders and relative.as_posix() not in allowed_files:
             continue
-        if args.public and relative.parts[0] == "assets" and path.name != "default-agent.svg":
+        if args.public and relative.parts[0] == "assets" and path.name not in ("default-agent.svg", "chevron-down.svg"):
             continue
         archive.write(path, "AgentWorkbench/" + relative.as_posix())
 print(args.archive)

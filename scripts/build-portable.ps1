@@ -19,7 +19,7 @@ foreach ($portableFolder in @('schemas','prompts','behaviors','templates')) {
 foreach ($portableFolder in @('config','assets')) {
     New-Item -ItemType Directory -Path (Join-Path $portableTarget $portableFolder) -Force | Out-Null
 }
-foreach ($portableFile in @('config/model.toml','config/planning.toml','config/.env.example','assets/default-agent.svg')) {
+foreach ($portableFile in @('config/model.toml','config/planning.toml','config/.env.example','assets/default-agent.svg','assets/chevron-down.svg')) {
     Copy-Item -LiteralPath (Join-Path $paperAgentRoot $portableFile) -Destination (Join-Path $portableTarget $portableFile) -Force
 }
 if ($Personal) {

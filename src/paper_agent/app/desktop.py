@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QTextBrowser,
@@ -62,7 +63,64 @@ STATUS = {
 }
 
 
-def ui_icon(name):
+# Palette shared by the stylesheet, icons and transcript HTML.
+INK = "#1f2a3d"
+MUTED = "#6b7a90"
+ACCENT = "#2f5bb7"
+ACCENT_SOFT = "#e8effc"
+LINE = "#e3e9f2"
+
+# Status badge colours: (text, background).
+TONE = {
+    "waiting": ("#9a5b00", "#fdf1dc"),
+    "done": ("#1d7a52", "#e1f5ec"),
+    "stopped": ("#b3362c", "#fbe6e4"),
+    "idle": ("#55657c", "#edf1f6"),
+}
+
+
+def tone(status):
+    if status.startswith("waiting"):
+        return "waiting"
+    return {"completed": "done", "blocked": "stopped"}.get(status, "idle")
+
+
+def status_dot(status):
+    pixmap = QPixmap(32, 32)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor(TONE[tone(status)][0]))
+    painter.drawEllipse(11, 11, 10, 10)
+    painter.end()
+    pixmap.setDevicePixelRatio(2)
+    return QIcon(pixmap)
+
+
+class ElidedLabel(QLabel):
+    """Single-line label that shortens long titles with an ellipsis instead of clipping them."""
+
+    def __init__(self, text=""):
+        super().__init__()
+        self.full = text
+        self.setMinimumWidth(0)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def setText(self, text):
+        self.full = text
+        self.setToolTip(text)
+        self.refresh()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.refresh()
+
+    def refresh(self):
+        super().setText(self.fontMetrics().elidedText(self.full, Qt.ElideRight, max(0, self.width())))
+
+
+def ui_icon(name, color=MUTED):
     """Consistent monochrome SVG icons, crisp at Windows display scales."""
     paths = {
         "new": '<path d="M13 5H5v14h14v-8M10 14l1-4 7-7 3 3-7 7-4 1z"/>',
@@ -78,7 +136,7 @@ def ui_icon(name):
     }
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-        '<g fill="none" stroke="#5276a1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'
+        f'<g fill="none" stroke="{color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
         + paths[name]
         + "</g></svg>"
     )
@@ -90,6 +148,32 @@ def ui_icon(name):
     painter.end()
     pixmap.setDevicePixelRatio(2)
     return QIcon(pixmap)
+
+
+def transcript_html(messages):
+    """Chat transcript as Qt rich text: user turns as right-aligned bubbles, agent turns as plain prose."""
+    if not messages:
+        return (
+            f'<div style="margin-top:60px"><p align="center" style="font-size:20px; font-weight:600; color:{INK}">'
+            "从一个想弄懂的问题开始</p>"
+            f'<p align="center" style="color:{MUTED}; line-height:160%">选择已有论文，或拖入一份 PDF。<br>'
+            "描述你的目标，Agent 会与你一起制定学习规划。</p></div>"
+        )
+    parts = []
+    for message in messages:
+        body = html.escape(message["text"]).replace("\n", "<br>")
+        if message["role"] == "user":
+            parts.append(
+                '<table align="right" cellpadding="12" cellspacing="0" '
+                f'style="background-color:{ACCENT_SOFT}; margin-left:96px; margin-bottom:22px">'
+                f'<tr><td style="color:{INK}; line-height:150%">{body}</td></tr></table><div></div>'
+            )
+        else:
+            parts.append(
+                f'<p style="color:{ACCENT}; font-size:12px; font-weight:600; margin:0 0 6px 0">Paper Agent</p>'
+                f'<p style="color:{INK}; line-height:165%; margin:0 0 24px 0">{body}</p>'
+            )
+    return "".join(parts)
 
 
 class Job(QThread):
@@ -229,38 +313,69 @@ class Window(QMainWindow):
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
         self.home = QWidget()
+        self.home.setObjectName("home")
         welcome_layout = QVBoxLayout(self.home)
-        welcome_layout.setContentsMargins(52, 20, 40, 35)
+        welcome_layout.setContentsMargins(56, 28, 48, 36)
         welcome_layout.setSpacing(0)
         personal_art = (ROOT / "assets/welcome-character-hd.png").exists()
         welcome_layout.addWidget(WelcomeHeadline("我要吃白饭！" if personal_art else "从好奇开始！"))
         home = QHBoxLayout()
         welcome_layout.addLayout(home, 1)
-        home.setSpacing(24)
+        home.setSpacing(32)
         choices = QWidget()
-        choices.setMaximumWidth(430)
+        choices.setMaximumWidth(440)
         intro = QVBoxLayout(choices)
         intro.setContentsMargins(0, 0, 0, 0)
-        intro.setSpacing(16)
+        intro.setSpacing(10)
         intro.addStretch()
-        title = QLabel("你的 Agent 工作台")
+        eyebrow = QLabel("AGENT 工作台")
+        eyebrow.setObjectName("eyebrow")
+        intro.addWidget(eyebrow)
+        title = QLabel("今天想弄懂什么？")
         title.setObjectName("hero")
         intro.addWidget(title)
-        intro.addWidget(QLabel("选择一个 Agent，继续你的项目与学习。"))
-        card = QPushButton("Paper Agent  →\n论文阅读 · 自主规划 · 理解验证")
+        lead = QLabel("选择一个 Agent，继续你的项目与学习。")
+        lead.setObjectName("muted")
+        intro.addWidget(lead)
+        intro.addSpacing(18)
+        card = QPushButton()
         card.setObjectName("agentCard")
-        card.setFixedHeight(92)
-        card.setMaximumWidth(390)
+        card.setCursor(Qt.PointingHandCursor)
+        card.setMinimumHeight(104)
+        card_layout = QHBoxLayout(card)
+        card_layout.setContentsMargins(20, 16, 20, 16)
+        card_layout.setSpacing(16)
+        badge = QLabel()
+        badge.setPixmap(ui_icon("document", ACCENT).pixmap(26, 26))
+        badge.setObjectName("cardBadge")
+        badge.setFixedSize(48, 48)
+        badge.setAlignment(Qt.AlignCenter)
+        card_layout.addWidget(badge)
+        card_text = QVBoxLayout()
+        card_text.setSpacing(4)
+        card_title = QLabel("Paper Agent")
+        card_title.setObjectName("cardTitle")
+        card_text.addWidget(card_title)
+        card_sub = QLabel("论文阅读 · 自主规划 · 理解验证")
+        card_sub.setObjectName("muted")
+        card_text.addWidget(card_sub)
+        card_layout.addLayout(card_text, 1)
+        arrow = QLabel("→")
+        arrow.setObjectName("cardArrow")
+        card_layout.addWidget(arrow)
+        for label in (badge, card_title, card_sub, arrow):
+            label.setAttribute(Qt.WA_TransparentForMouseEvents)
         card.clicked.connect(lambda: self.stack.setCurrentIndex(1))
-        intro.addSpacing(10)
         intro.addWidget(card)
-        intro.addWidget(QLabel("更多 Agent 将在这里加入。"))
+        more = QLabel("更多 Agent 将在这里加入。")
+        more.setObjectName("faint")
+        intro.addSpacing(4)
+        intro.addWidget(more)
         intro.addStretch()
         home.addWidget(choices, 1)
         self.welcome_art = QLabel()
         self.welcome_art.setMinimumSize(0, 0)
         self.welcome_art.setAlignment(Qt.AlignCenter)
-        self.welcome_art.setStyleSheet("background:transparent;")
         if personal_art:
             self.welcome_pixmap = QPixmap(str(ROOT / "assets/welcome-character-hd.png"))
         else:
@@ -271,46 +386,70 @@ class Window(QMainWindow):
         layout = QHBoxLayout(work)
         layout.setContentsMargins(0, 0, 0, 0)
         split = QSplitter()
+        split.setChildrenCollapsible(False)
         layout.addWidget(split)
         sidebar = QWidget()
         sidebar.setObjectName("sidebar")
+        sidebar.setMinimumWidth(220)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(14, 20, 14, 14)
-        side.setSpacing(8)
+        side.setContentsMargins(12, 18, 12, 12)
+        side.setSpacing(2)
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(8, 0, 0, 14)
+        brand_row.setSpacing(10)
+        logo = QLabel()
+        logo.setPixmap(self.windowIcon().pixmap(28, 28))
+        brand_row.addWidget(logo)
         brand = QLabel("Paper Agent")
         brand.setObjectName("sidebarBrand")
-        side.addWidget(brand)
+        brand_row.addWidget(brand, 1)
+        side.addLayout(brand_row)
         new_button = self.button(side, "新聊天", self.new_chat)
-        new_button.setObjectName("navigation")
-        new_button.setIcon(ui_icon("new"))
+        new_button.setObjectName("newChat")
+        new_button.setIcon(ui_icon("new", ACCENT))
         folder_button = self.button(side, "新建文件夹", self.add_folder)
         folder_button.setObjectName("navigation")
         folder_button.setIcon(ui_icon("folder-plus"))
+        side.addSpacing(10)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
-        self.tree.setIconSize(QSize(18, 18))
-        self.tree.setIndentation(15)
+        self.tree.setIconSize(QSize(16, 16))
+        # Sections are marked by their own labels; no indentation column, so selection is one clean pill.
+        self.tree.setIndentation(0)
+        self.tree.setRootIsDecorated(False)
         self.tree.setAnimated(True)
+        self.tree.setTextElideMode(Qt.ElideRight)
+        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.tree.itemClicked.connect(self.pick)
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self.context_menu)
-        side.addWidget(self.tree)
+        side.addWidget(self.tree, 1)
         settings_button = self.button(side, "设置", self.settings)
         settings_button.setObjectName("navigation")
         settings_button.setIcon(ui_icon("settings"))
         split.addWidget(sidebar)
         main = QWidget()
+        main.setObjectName("main")
         col = QVBoxLayout(main)
-        col.setContentsMargins(24, 20, 24, 18)
-        self.heading = QLabel("新聊天")
+        col.setContentsMargins(28, 20, 28, 16)
+        col.setSpacing(12)
+        header = QHBoxLayout()
+        header.setSpacing(12)
+        self.heading = ElidedLabel("新聊天")
         self.heading.setObjectName("heading")
-        col.addWidget(self.heading)
-        self.status = QLabel("选择论文，输入本次学习要求。")
-        self.status.setWordWrap(True)
-        col.addWidget(self.status)
+        header.addWidget(self.heading, 1)
+        self.badge = QLabel()
+        self.badge.setObjectName("statusBadge")
+        header.addWidget(self.badge)
+        self.calls = QLabel()
+        self.calls.setObjectName("faint")
+        header.addWidget(self.calls)
+        col.addLayout(header)
         paperrow = QHBoxLayout()
+        paperrow.setSpacing(8)
         self.papers = QComboBox()
-        self.papers.setMinimumWidth(260)
+        self.papers.setMinimumWidth(200)
+        self.papers.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         paperrow.addWidget(self.papers, 1)
         self.import_button = QPushButton("导入 PDF")
         self.import_button.setIcon(ui_icon("import"))
@@ -321,35 +460,55 @@ class Window(QMainWindow):
         self.pdf_button.clicked.connect(self.open_pdf)
         paperrow.addWidget(self.pdf_button)
         col.addLayout(paperrow)
+        self.status = QLabel()
+        self.status.setObjectName("notice")
+        self.status.setWordWrap(True)
+        col.addWidget(self.status)
         self.transcript = QTextBrowser()
         self.transcript.setOpenExternalLinks(True)
+        self.transcript.document().setDocumentMargin(0)
         col.addWidget(self.transcript, 1)
         self.actions = QHBoxLayout()
+        self.actions.setSpacing(8)
         col.addLayout(self.actions)
         self.save_button = self.button(self.actions, "确认保存", lambda: self.submit("保存"))
+        self.save_button.setObjectName("chipPrimary")
         self.end_button = self.button(self.actions, "结束学习", lambda: self.submit("结束"))
         self.continue_button = self.button(self.actions, "继续学习", lambda: self.submit("继续"))
+        self.continue_button.setObjectName("chipPrimary")
         self.verify_button = self.button(self.actions, "验证并准备结束", lambda: self.submit(":end"))
         self.resume_button = self.button(self.actions, "恢复学习", lambda: self.submit(":status"))
+        self.resume_button.setObjectName("chipPrimary")
+        for chip in (self.end_button, self.verify_button):
+            chip.setObjectName("chip")
+        self.actions.addStretch()
+        composer = QWidget()
+        composer.setObjectName("composer")
+        box = QVBoxLayout(composer)
+        box.setContentsMargins(14, 10, 10, 10)
+        box.setSpacing(6)
         self.input = Composer()
-        self.input.setPlaceholderText("输入学习要求或回答问题……\nEnter 换行，Ctrl+Enter 发送。也可拖入 PDF。")
-        self.input.setMaximumHeight(150)
-        self.input.setMinimumHeight(100)
+        self.input.setPlaceholderText("输入学习要求或回答问题……  Enter 换行，Ctrl+Enter 发送，也可拖入 PDF")
+        self.input.setMaximumHeight(96)
+        self.input.setMinimumHeight(48)
         self.input.send.connect(lambda: self.submit())
         for widget in (self.tree, self.transcript, self.input):
             widget.setAcceptDrops(False)
             widget.viewport().setAcceptDrops(False)
-        col.addWidget(self.input)
+        box.addWidget(self.input)
         bottom = QHBoxLayout()
         hint = QLabel("自动保存进度 · 模型调用使用 OpenAI API 并计费")
-        hint.setWordWrap(True)
+        hint.setObjectName("faint")
         bottom.addWidget(hint, 1)
         self.send_button = self.button(bottom, "发送", lambda: self.submit())
-        self.send_button.setIcon(ui_icon("send"))
+        self.send_button.setIcon(ui_icon("send", "#ffffff"))
         self.send_button.setObjectName("primary")
-        col.addLayout(bottom)
+        box.addLayout(bottom)
+        composer.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        col.addWidget(composer)
         split.addWidget(main)
-        split.setSizes([265, 915])
+        split.setStretchFactor(1, 1)
+        split.setSizes([260, 1020])
         self.stack.addWidget(work)
         self.statusBar().showMessage("就绪 · 本地工作台")
         self.load_papers()
@@ -405,12 +564,12 @@ class Window(QMainWindow):
         def section(title, name, icon):
             node = QTreeWidgetItem([title])
             node.setData(0, Qt.UserRole, ("section", name))
-            node.setIcon(0, ui_icon(icon))
             node.setFlags(Qt.ItemIsEnabled)
             font = node.font(0)
+            font.setPointSizeF(font.pointSizeF() * 0.85)
             font.setBold(True)
             node.setFont(0, font)
-            node.setForeground(0, QColor("#6583a3"))
+            node.setForeground(0, QColor(MUTED))
             self.tree.addTopLevelItem(node)
             return node
 
@@ -425,9 +584,9 @@ class Window(QMainWindow):
             folders[item["id"]] = node
         for state in self.store.chats():
             meta = self.store.meta(state)
-            node = QTreeWidgetItem([meta["title"] + "\n" + STATUS.get(state["status"], state["status"])])
+            node = QTreeWidgetItem([meta["title"]])
             node.setData(0, Qt.UserRole, ("chat", state["session_id"]))
-            node.setIcon(0, ui_icon("chat"))
+            node.setIcon(0, status_dot(state["status"]))
             node.setToolTip(0, meta["title"] + "\n" + STATUS.get(state["status"], state["status"]))
             parent = folders.get(meta.get("folder"))
             if parent is not None:
@@ -454,6 +613,8 @@ class Window(QMainWindow):
 
     def pick(self, item, column=0):
         kind, ident = item.data(0, Qt.UserRole)
+        if kind in ("section", "folder"):
+            item.setExpanded(not item.isExpanded())
         if kind == "chat":
             self.drafts[self.selected] = self.input.toPlainText()
             self.selected = ident
@@ -475,31 +636,23 @@ class Window(QMainWindow):
         if state:
             self.papers.setCurrentIndex(self.papers.findData(state["paper_id"]))
         messages = self.store.history(state) if state else []
-        self.transcript.clear()
-        for message in messages:
-            name = "你" if message["role"] == "user" else "Paper Agent"
-            body = html.escape(message["text"]).replace("\n", "<br>")
-            self.transcript.append(
-                f'<p style="color:#727980;font-size:12px">{name}</p><p style="line-height:150%">{body}</p><br>'
-            )
-        if not messages:
-            self.transcript.setHtml(
-                "<h2>从一个想弄懂的问题开始</h2>"
-                "<p>选择已有论文，或拖入一份 PDF。描述你的目标，Agent 会与你一起制定学习规划。</p>"
-            )
+        self.transcript.setHtml(transcript_html(messages))
+        self.transcript.verticalScrollBar().setValue(self.transcript.verticalScrollBar().maximum())
         status = state["status"] if state else "new"
-        self.status.setText(
-            (
-                STATUS.get(status, "选择论文，输入学习要求。")
-                + (f" · 模型调用 {state['model_calls']}/{state['max_calls']}" if state else "")
-            )
-            if not busy
-            else "任务正在后台运行，可切换查看其他聊天。"
-        )
-        if status == "blocked":
-            self.status.setText(
-                "运行已停止：" + str(state.get("error", "未知错误")) + "。进度已保留，不会自动重放模型请求。"
-            )
+        self.badge.setVisible(bool(state))
+        self.calls.setVisible(bool(state))
+        if state:
+            fg, bg = TONE[tone(status)]
+            self.badge.setText(STATUS.get(status, status))
+            self.badge.setStyleSheet(f"color:{fg}; background:{bg};")
+            self.calls.setText(f"模型调用 {state['model_calls']}/{state['max_calls']}")
+        if busy:
+            notice = "任务正在后台运行，可切换查看其他聊天。"
+        elif status == "blocked":
+            notice = "运行已停止：" + str(state.get("error", "未知错误")) + "。进度已保留，不会自动重放模型请求。"
+        else:
+            notice = ""
+        self.show_notice(notice, "error" if status == "blocked" and not busy else "info")
         self.save_button.setVisible(status == "waiting_save")
         self.end_button.setVisible(status == "waiting_end")
         self.continue_button.setVisible(status == "waiting_end")
@@ -510,7 +663,15 @@ class Window(QMainWindow):
         self.send_button.setEnabled(not busy and not terminal)
         self.import_button.setEnabled(not busy)
         for i in range(self.actions.count()):
-            self.actions.itemAt(i).widget().setEnabled(not busy)
+            if widget := self.actions.itemAt(i).widget():
+                widget.setEnabled(not busy)
+
+    def show_notice(self, text, kind="info"):
+        self.status.setText(text)
+        self.status.setProperty("kind", kind)
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
+        self.status.setVisible(bool(text))
 
     def launch(self, action, payload):
         if self.worker:
@@ -524,7 +685,7 @@ class Window(QMainWindow):
         self.render()
 
     def show_progress(self, message):
-        self.status.setText(message)
+        self.show_notice(message)
         self.statusBar().showMessage(message)
 
     def submit(self, text=None):
@@ -571,7 +732,7 @@ class Window(QMainWindow):
             self.stack.setCurrentIndex(1)
             # Keep the current conversation's paper fixed; imported PDFs are available for new chats.
             self.load_papers(result["papers"][-1]["id"] if result["papers"] else None)
-            self.status.setText("PDF 已复制到论文库，可新建聊天使用。")
+            self.show_notice("PDF 已复制到论文库，可新建聊天使用。")
         else:
             self.store.collect(result["state"])
             if not self.selected:
@@ -672,34 +833,74 @@ def configure_appearance(app):
     if font.exists():
         QFontDatabase.addApplicationFont(str(font))
     app.setFont(QFont("Microsoft YaHei", 10))
-    app.setStyleSheet("""
-        QWidget { background:#f3f8ff; color:#253c57; }
-        QWidget#sidebar, QTreeWidget { background:#e7f0fc; border:0; }
-        QLabel#sidebarBrand { font-size:17px; font-weight:600; padding:0 10px 15px; color:#315b88; }
-        QPushButton { background:#ffffff; border:1px solid #cfdef1; border-radius:10px;
-                      padding:10px 14px; text-align:left; }
-        QPushButton:hover { background:#e1edff; border-color:#a9c7ec; }
-        QPushButton:pressed { background:#cedff8; }
-        QPushButton:disabled { color:#97abc2; border-color:#e0e9f5; }
-        QPushButton#navigation { background:transparent; border:0; padding:11px 12px; }
-        QPushButton#navigation:hover { background:#d5e5fa; }
-        QPushButton#primary { background:#d9e9ff; border-color:#aecdf3; color:#214f89; }
-        QTextBrowser { background:#f3f8ff; border:0; padding:16px; font-size:14px; }
-        QPlainTextEdit { background:#ffffff; border:1px solid #c4d8f1; border-radius:14px; padding:12px;
-                         selection-background-color:#cce0ff; }
-        QPlainTextEdit:focus { border:1px solid #7ca9df; }
-        QComboBox { background:white; padding:8px; border:1px solid #cfdef1; border-radius:8px; }
-        QTreeWidget::item { padding:9px 4px; border-radius:7px; }
-        QTreeWidget::item:hover { background:#dce9fa; }
-        QTreeWidget::item:selected { background:#ccdef7; color:#244c7d; }
-        QMenu { background:#f8fbff; border:1px solid #cfdef1; padding:5px; }
-        QMenu::item { padding:7px 22px; } QMenu::item:selected { background:#dceaff; }
-        QStatusBar { background:#eaf2fe; color:#6583a3; }
-        QSplitter::handle { background:#dce8f7; width:1px; }
-        QScrollBar:vertical { background:transparent; width:8px; }
-        QScrollBar::handle:vertical { background:#c0d3ed; border-radius:4px; min-height:25px; }
-        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
-        QLabel#hero { font-size:32px; font-weight:600; } QLabel#heading { font-size:21px; font-weight:600; }
+    chevron = (ROOT / "assets/chevron-down.svg").as_posix()
+    app.setStyleSheet(f"""
+        QMainWindow, QWidget#main, QStackedWidget {{ background:#ffffff; }}
+        QWidget#home {{ background:qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #f6f9ff, stop:1 #eaf1fd); }}
+        QLabel {{ background:transparent; color:{INK}; }}
+        QLabel#muted {{ color:{MUTED}; font-size:14px; }}
+        QLabel#faint {{ color:#98a4b5; font-size:12px; }}
+        QLabel#eyebrow {{ color:{ACCENT}; font-size:12px; font-weight:600; letter-spacing:2px; }}
+        QLabel#hero {{ font-size:34px; font-weight:700; color:#18233a; }}
+        QLabel#heading {{ font-size:19px; font-weight:600; }}
+        QLabel#cardTitle {{ font-size:17px; font-weight:600; }}
+        QLabel#cardArrow {{ font-size:20px; color:{ACCENT}; }}
+        QLabel#cardBadge {{ background:{ACCENT_SOFT}; border-radius:12px; }}
+        QLabel#statusBadge {{ border-radius:10px; padding:3px 10px; font-size:12px; font-weight:600; }}
+        QLabel#notice {{ background:#f4f7fb; color:{MUTED}; border-radius:8px; padding:8px 12px; }}
+        QLabel#notice[kind="error"] {{ background:#fbe6e4; color:#b3362c; }}
+        QLabel#sidebarBrand {{ font-size:16px; font-weight:700; color:#18233a; }}
+
+        QWidget#sidebar {{ background:#f5f7fb; border-right:1px solid {LINE}; }}
+        QTreeWidget {{ background:transparent; border:0; outline:0; color:{INK}; show-decoration-selected:0; }}
+        QTreeWidget::item {{ padding:7px 4px; border-radius:8px; margin:1px 0; }}
+        QTreeWidget::item:hover {{ background:#e9eef7; }}
+        QTreeWidget::item:selected {{ background:#e0e9f9; color:#18233a; }}
+
+        QPushButton {{ background:#ffffff; color:{INK}; border:1px solid #d9e1ec; border-radius:9px;
+                       padding:8px 14px; }}
+        QPushButton:hover {{ background:#f4f7fc; border-color:#c3d0e2; }}
+        QPushButton:pressed {{ background:#e9eef7; }}
+        QPushButton:disabled {{ color:#a9b4c4; border-color:#e8edf3; background:#fafbfd; }}
+        QPushButton#navigation {{ background:transparent; border:0; padding:9px 10px; text-align:left;
+                                  color:#3a4a61; }}
+        QPushButton#navigation:hover {{ background:#e9eef7; }}
+        QPushButton#newChat {{ background:#ffffff; border:1px solid {LINE}; padding:9px 10px; text-align:left;
+                               font-weight:600; color:{ACCENT}; }}
+        QPushButton#newChat:hover {{ background:{ACCENT_SOFT}; border-color:#c9d8f5; }}
+        QPushButton#primary {{ background:{ACCENT}; border:0; color:#ffffff; font-weight:600; padding:8px 18px; }}
+        QPushButton#primary:hover {{ background:#264d9f; }}
+        QPushButton#primary:disabled {{ background:#b8c6e3; color:#eef2fa; }}
+        QPushButton#chip {{ border-radius:15px; padding:6px 14px; }}
+        QPushButton#chipPrimary {{ border-radius:15px; padding:6px 14px; background:{ACCENT_SOFT};
+                                   border:1px solid #c9d8f5; color:{ACCENT}; font-weight:600; }}
+        QPushButton#chipPrimary:hover {{ background:#dbe6fb; }}
+        QPushButton#agentCard {{ background:#ffffff; border:1px solid #dbe4f3; border-radius:16px; }}
+        QPushButton#agentCard:hover {{ border-color:{ACCENT}; background:#fbfcff; }}
+
+        QTextBrowser {{ background:#ffffff; border:0; padding:12px 4px 12px 20px; font-size:14px; color:{INK}; }}
+        QWidget#composer {{ background:#ffffff; border:1px solid #d9e1ec; border-radius:14px; }}
+        QPlainTextEdit {{ background:transparent; border:0; font-size:14px; color:{INK};
+                          selection-background-color:#cfdcf7; }}
+        QComboBox {{ background:#ffffff; color:{INK}; padding:7px 10px; border:1px solid #d9e1ec;
+                     border-radius:9px; }}
+        QComboBox:hover {{ border-color:#c3d0e2; }}
+        QComboBox:disabled {{ color:{MUTED}; background:#fafbfd; }}
+        QComboBox::drop-down {{ border:0; width:28px; }}
+        QComboBox::down-arrow {{ image:url({chevron}); width:12px; height:12px; }}
+        QComboBox QAbstractItemView {{ background:#ffffff; border:1px solid {LINE}; padding:4px;
+                                       selection-background-color:{ACCENT_SOFT}; selection-color:{INK}; }}
+        QMenu {{ background:#ffffff; border:1px solid {LINE}; padding:5px; }}
+        QMenu::item {{ padding:7px 22px; border-radius:6px; color:{INK}; }}
+        QMenu::item:selected {{ background:{ACCENT_SOFT}; }}
+        QToolTip {{ background:#18233a; color:#ffffff; border:0; padding:6px 8px; }}
+        QStatusBar {{ background:#f5f7fb; color:#98a4b5; border-top:1px solid {LINE}; }}
+        QSplitter::handle {{ background:{LINE}; width:1px; }}
+        QScrollBar:vertical {{ background:transparent; width:10px; margin:2px; }}
+        QScrollBar::handle:vertical {{ background:#d3dbe7; border-radius:3px; min-height:30px; }}
+        QScrollBar::handle:vertical:hover {{ background:#b9c5d6; }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height:0; }}
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background:transparent; }}
     """)
 
 

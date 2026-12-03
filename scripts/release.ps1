@@ -14,7 +14,7 @@ foreach ($releaseFolder in @('src','tests','schemas','prompts','behaviors','temp
             Copy-Item -LiteralPath $_.FullName -Destination $releaseTarget
         }
 }
-foreach ($releaseFile in @('README.md','LICENSE','CHANGELOG.md','pyproject.toml','uv.toml','.gitignore','.gitattributes','.editorconfig','data/README.md','config/.env.example','config/model.toml','config/planning.toml','assets/default-agent.svg')) {
+foreach ($releaseFile in @('README.md','LICENSE','CHANGELOG.md','pyproject.toml','uv.toml','.gitignore','.gitattributes','.editorconfig','data/README.md','config/.env.example','config/model.toml','config/planning.toml','assets/default-agent.svg','assets/chevron-down.svg')) {
     $releaseTarget = Join-Path $releaseStage $releaseFile
     New-Item -ItemType Directory -Path (Split-Path -Parent $releaseTarget) -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $releaseRoot $releaseFile) -Destination $releaseTarget
