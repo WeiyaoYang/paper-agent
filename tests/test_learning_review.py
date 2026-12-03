@@ -6,14 +6,16 @@ import unittest
 from pathlib import Path
 
 from paper_agent.agent.behavior import BehaviorRunner
-from paper_agent.agent.planning import ROOT, PlanningError
+from paper_agent.agent.planning import PlanningError
 from paper_agent.agent.review import LearningReviewer
 from paper_agent.storage.json_files import write_json
 
 
 def call(name, args):
-    return {"status": "completed", "output": [{"type": "function_call", "call_id": "call_test",
-            "name": name, "arguments": json.dumps(args)}]}
+    return {
+        "status": "completed",
+        "output": [{"type": "function_call", "call_id": "call_test", "name": name, "arguments": json.dumps(args)}],
+    }
 
 
 class LearningReviewTests(unittest.TestCase):
@@ -25,33 +27,57 @@ class LearningReviewTests(unittest.TestCase):
             shutil.copytree(DATA / "results" / folder, self.data / "results" / folder)
         self.paper = json.loads(next((self.data / "results/4papers").glob("*.json")).read_text(encoding="utf-8"))
         self.plan_id = "planning_" + "b" * 32
-        self.plan = {"part": "planning", "goal": "理解原始目标：动作输入输出", "materials": [
-            {"paper_id": self.paper["id"], "paper_content_id": self.paper["active_run_id"]}],
-            "plan": [{"behavior": "reading", "description": "理解方法"}, {"behavior": "verification", "description": "验证输入输出"}]}
+        self.plan = {
+            "part": "planning",
+            "goal": "理解原始目标：动作输入输出",
+            "materials": [{"paper_id": self.paper["id"], "paper_content_id": self.paper["active_run_id"]}],
+            "plan": [
+                {"behavior": "reading", "description": "理解方法"},
+                {"behavior": "verification", "description": "验证输入输出"},
+            ],
+        }
         write_json(self.data / "results/3learningnotes" / (self.plan_id + ".json"), self.plan)
 
     def verification(self, plan_id, passed):
-        runner = BehaviorRunner(self.data, generator=lambda *a, **kw: call("ask_verification_questions", {
-            "questions": [{"question": "输入输出是什么？", "goal": self.plan["goal"]}]}))
+        runner = BehaviorRunner(
+            self.data,
+            generator=lambda *a, **kw: call(
+                "ask_verification_questions",
+                {"questions": [{"question": "输入输出是什么？", "goal": self.plan["goal"]}]},
+            ),
+        )
         result = runner.start(self.paper["id"], "验证本轮理解", "verification", plan_id)
-        candidate = {"plan_id": plan_id, "goal": self.plan["goal"],
-                     "assessment": "passed" if passed else "needs_more_learning",
-                     "evaluations": [{"question_id": "q1", "assessment": "correct" if passed else "partial",
-                                      "answer_quote": "完整回答" if passed else "只知道图像输入",
-                                      "reference_answer": "图像语言输入、连续动作输出", "feedback": "依据真实测试回答判断"}],
-                     "summary": "本轮判断", "sources": [], "unresolved_questions": [] if passed else ["动作输出理解不足"]}
+        candidate = {
+            "plan_id": plan_id,
+            "goal": self.plan["goal"],
+            "assessment": "passed" if passed else "needs_more_learning",
+            "evaluations": [
+                {
+                    "question_id": "q1",
+                    "assessment": "correct" if passed else "partial",
+                    "answer_quote": "完整回答" if passed else "只知道图像输入",
+                    "reference_answer": "图像语言输入、连续动作输出",
+                    "feedback": "依据真实测试回答判断",
+                }
+            ],
+            "summary": "本轮判断",
+            "sources": [],
+            "unresolved_questions": [] if passed else ["动作输出理解不足"],
+        }
         runner.generator = lambda *a, **kw: call("propose_record", candidate)
         result = runner.resume(result["run_id"], "完整回答" if passed else "只知道图像输入")
         return runner, runner.finish(result["run_id"])
 
     def model(self, reason="q1 显示动作输出理解仍需补充。"):
         calls = []
+
         def generate(prompt, instructions, **kwargs):
             calls.append(kwargs)
             if "json_schema" in kwargs:
                 return {"status": "completed", "text": json.dumps({"reason": reason, "question_ids": ["q1"]})}
             self.assertIn("previous_learning_result", prompt[0]["content"])
             return call("submit_plan", self.plan)
+
         return generate, calls
 
     def test_failed_result_replans_then_passed_round_can_end(self):
@@ -68,7 +94,10 @@ class LearningReviewTests(unittest.TestCase):
         self.assertEqual(self.plan_id, lineage["previous_plan_id"])
         self.assertEqual(self.plan_id, lineage["study_id"])
         self.assertEqual(2, lineage["revision"])
-        self.assertEqual(self.plan, json.loads((self.data / "results/3learningnotes" / (self.plan_id + ".json")).read_text(encoding="utf-8")))
+        self.assertEqual(
+            self.plan,
+            json.loads((self.data / "results/3learningnotes" / (self.plan_id + ".json")).read_text(encoding="utf-8")),
+        )
         self.assertEqual(review, reviewer.start(verified["run_id"]))
         self.assertEqual(2, len(calls))
         second_runner, second_verified = self.verification(next_id, True)
@@ -80,7 +109,13 @@ class LearningReviewTests(unittest.TestCase):
         self.assertEqual(3, len(calls))
 
     def test_changes_include_only_linked_records_and_actual_material(self):
-        candidate = {"scope": "摘要", "summary": "输入输出", "key_points": [], "sources": [], "unresolved_questions": []}
+        candidate = {
+            "scope": "摘要",
+            "summary": "输入输出",
+            "key_points": [],
+            "sources": [],
+            "unresolved_questions": [],
+        }
         runner = BehaviorRunner(self.data, generator=lambda *a, **kw: call("propose_record", candidate))
         linked = runner.start(self.paper["id"], "阅读", "reading", self.plan_id)
         linked = runner.finish(linked["run_id"])
@@ -107,9 +142,11 @@ class LearningReviewTests(unittest.TestCase):
     def test_nonexistent_question_reason_is_rejected_and_not_retried(self):
         _, verified = self.verification(self.plan_id, False)
         calls = []
+
         def model(*a, **kw):
             calls.append(1)
             return {"status": "completed", "text": json.dumps({"reason": "编造题号", "question_ids": ["q999"]})}
+
         reviewer = LearningReviewer(self.data, generator=model)
         with self.assertRaises(PlanningError):
             reviewer.start(verified["run_id"])
@@ -120,10 +157,12 @@ class LearningReviewTests(unittest.TestCase):
 
     def test_replan_failure_preserves_result_and_does_not_fake_next_plan(self):
         _, verified = self.verification(self.plan_id, False)
+
         def model(*a, **kw):
             if "json_schema" in kw:
                 return {"status": "completed", "text": json.dumps({"reason": "q1 仍有缺口", "question_ids": ["q1"]})}
             raise RuntimeError("simulated connection failure")
+
         review = LearningReviewer(self.data, generator=model).start(verified["run_id"])
         self.assertEqual("replan_failed", review["status"])
         self.assertTrue(Path(review["result_path"]).exists())

@@ -6,8 +6,7 @@ from paper_agent.ingestion.docling_backend import normalize
 
 
 def location(page, start, end):
-    bbox = SimpleNamespace(model_dump=lambda **kw: {
-        "l": 10, "t": 90, "r": 90, "b": 10, "coord_origin": "BOTTOMLEFT"})
+    bbox = SimpleNamespace(model_dump=lambda **kw: {"l": 10, "t": 90, "r": 90, "b": 10, "coord_origin": "BOTTOMLEFT"})
     return SimpleNamespace(page_no=page, charspan=(start, end), bbox=bbox)
 
 

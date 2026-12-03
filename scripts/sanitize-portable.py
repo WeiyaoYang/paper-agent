@@ -1,16 +1,23 @@
 """Remove DLLs accidentally resolved through unrelated development-tool PATH entries."""
+
 import ast
-import shutil
-import sys
 import importlib.util
 import os
+import shutil
+import sys
 from pathlib import Path
+
 from PyInstaller.utils.hooks import collect_data_files
 
 root = Path(__file__).resolve().parents[1]
 toc = ast.literal_eval((root / "build/portable/portable/Analysis-00.toc").read_text(encoding="utf-8"))
 payload = (root / "dist/portable/AgentWorkbench/_internal").resolve()
-allowed = [root.resolve(), Path(sys.base_prefix).resolve(), Path(sys.prefix).resolve(), Path(os.environ.get("SystemRoot", "C:/Windows")).resolve()]
+allowed = [
+    root.resolve(),
+    Path(sys.base_prefix).resolve(),
+    Path(sys.prefix).resolve(),
+    Path(os.environ.get("SYSTEMROOT", "C:/Windows")).resolve(),
+]
 removed = []
 for group in toc:
     if not isinstance(group, list):

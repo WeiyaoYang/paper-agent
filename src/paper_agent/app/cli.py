@@ -5,19 +5,21 @@ import json
 import logging
 import sys
 from pathlib import Path
+
 from jsonschema import ValidationError
 
-from paper_agent.ingestion.library import Library, LibraryError
+from paper_agent.agent.behavior import KINDS_ALLOWED, BehaviorRunner
 from paper_agent.agent.planning import Planner, PlanningError
-from paper_agent.agent.behavior import BehaviorRunner, KINDS_ALLOWED
 from paper_agent.agent.review import LearningReviewer
 from paper_agent.app.chat import run_chat
+from paper_agent.bootstrap import initialize_data
+from paper_agent.ingestion.library import Library, LibraryError
 from paper_agent.memory.profile import ProfileError, load_profile
 from paper_agent.models.client import ModelError, load_settings, smoke_test
+from paper_agent.paths import project_root
 
 
 def main():
-    from paper_agent.paths import project_root
     root = project_root()
     parser = argparse.ArgumentParser(description="Import, extract and read local PDF papers.")
     parser.add_argument("--data", type=Path, default=root / "data")
@@ -32,7 +34,9 @@ def main():
     chat.add_argument("paper", nargs="?", help="Registered paper ID or a local PDF path.")
     chat.add_argument("--goal")
     chat.add_argument("--resume", dest="session_id")
-    chat.add_argument("--max-calls", type=int, default=40, help="Total API attempts for a new session, across revisions.")
+    chat.add_argument(
+        "--max-calls", type=int, default=40, help="Total API attempts for a new session, across revisions."
+    )
     chat.add_argument("--backend", choices=("docling", "pdfplumber"), default="docling")
     plan = sub.add_parser("plan", help="Billable: model-led planning for an already prepared paper.")
     plan.add_argument("paper_id")
@@ -56,7 +60,9 @@ def main():
     for action in ("show", "finish", "pause"):
         entry = actions.add_parser(action)
         entry.add_argument("run_id")
-    review = sub.add_parser("learning-review", help="Billable: save learning result and generate a revised plan if needed.")
+    review = sub.add_parser(
+        "learning-review", help="Billable: save learning result and generate a revised plan if needed."
+    )
     review.add_argument("verification_run_id")
     profile = sub.add_parser("profile", help="Read the confirmed initial personal profile.")
     profile.add_argument("--fields", nargs="+", help="Select top-level profile fields.")
@@ -68,7 +74,9 @@ def main():
         command.add_argument("paper_id")
         if name == "parse":
             command.add_argument("--backend", choices=("docling", "pdfplumber"), default="docling")
-            command.add_argument("--formula", action="store_true", help="Enable Docling formula model (extra download).")
+            command.add_argument(
+                "--formula", action="store_true", help="Enable Docling formula model (extra download)."
+            )
         if name == "read":
             command.add_argument("--start", type=int, default=1)
             command.add_argument("--end", type=int)
@@ -79,7 +87,6 @@ def main():
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         if args.command == "init":
-            from paper_agent.bootstrap import initialize_data
             print(json.dumps({"ok": True, "data": str(initialize_data(args.data))}, ensure_ascii=False))
             return 0
         if args.command == "chat":
@@ -108,7 +115,11 @@ def main():
             return 0
         if args.command in ("plan", "plan-resume"):
             planner = Planner(args.data)
-            result = planner.start(args.paper_id, args.goal) if args.command == "plan" else planner.resume(args.run_id, args.reply)
+            result = (
+                planner.start(args.paper_id, args.goal)
+                if args.command == "plan"
+                else planner.resume(args.run_id, args.reply)
+            )
             print(json.dumps({"ok": True, "result": result}, ensure_ascii=False, indent=2))
             return 0
         if args.command in ("model-config", "model-test"):
@@ -137,15 +148,32 @@ def main():
         print(json.dumps({"ok": True, "result": result}, ensure_ascii=False, indent=2))
         return 0
     except ValidationError as exc:
-        print(json.dumps({"ok": False, "error": {"code": "invalid_record", "field": list(exc.absolute_path),
-                                                 "message": "记录结构不符合约定，请检查对应 JSON 文件。"}}, ensure_ascii=False), file=sys.stderr)
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": {
+                        "code": "invalid_record",
+                        "field": list(exc.absolute_path),
+                        "message": "记录结构不符合约定，请检查对应 JSON 文件。",
+                    },
+                },
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+        )
         return 1
     except (EOFError, KeyboardInterrupt):
         print("已取消；没有自动重试。", file=sys.stderr)
         return 130
     except (LibraryError, ProfileError, ModelError, PlanningError, OSError, ValueError, KeyError, TypeError) as exc:
-        print(json.dumps({"ok": False, "error": {"code": getattr(exc, "code", "storage_error"),
-                                                 "message": str(exc)}}, ensure_ascii=False), file=sys.stderr)
+        print(
+            json.dumps(
+                {"ok": False, "error": {"code": getattr(exc, "code", "storage_error"), "message": str(exc)}},
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+        )
         return 1
 
 

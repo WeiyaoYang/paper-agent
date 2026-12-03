@@ -1,4 +1,3 @@
-import json
 import os
 import tempfile
 import unittest
@@ -27,8 +26,16 @@ class DesktopTests(unittest.TestCase):
         self.data = Path(self.tmp.name) / "data"
 
     def state(self):
-        return {"session_id": "chat_" + "a" * 32, "goal": "测试目标", "paper_id": "paper_test",
-                "events": ["已有规划"], "status": "waiting_answer", "prompt": "请回答", "model_calls": 2, "max_calls": 40}
+        return {
+            "session_id": "chat_" + "a" * 32,
+            "goal": "测试目标",
+            "paper_id": "paper_test",
+            "events": ["已有规划"],
+            "status": "waiting_answer",
+            "prompt": "请回答",
+            "model_calls": 2,
+            "max_calls": 40,
+        }
 
     def test_transcript_persists_and_does_not_duplicate(self):
         store = DesktopStore(self.data)

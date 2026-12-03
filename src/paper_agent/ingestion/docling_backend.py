@@ -5,7 +5,6 @@ import logging
 from importlib.metadata import version
 from pathlib import Path
 
-
 LIMITATIONS = [
     "Layout and reading order are model predictions; verify important passages against the PDF.",
     "PDF page numbers are 1-based; printed page labels are not inferred.",
@@ -52,10 +51,18 @@ def normalize(document, path):
                         warning = "Docling character span exceeds normalized text; verify region."
                 elif crosses_pages:
                     warning = "Structured item spans pages; content may repeat. Verify original."
-                block = {"vendor_ref": item.self_ref, "order": order, "level": level,
-                         "type": label, "text": text, "pdf_page": location.page_no,
-                         "bbox": bbox, "charspan": list(location.charspan),
-                         "text_source": text_source, "warning": warning}
+                block = {
+                    "vendor_ref": item.self_ref,
+                    "order": order,
+                    "level": level,
+                    "type": label,
+                    "text": text,
+                    "pdf_page": location.page_no,
+                    "bbox": bbox,
+                    "charspan": list(location.charspan),
+                    "text_source": text_source,
+                    "warning": warning,
+                }
                 blocks.append(block)
                 if label == "picture":
                     rendered = "<!-- picture: see original PDF region -->"
@@ -67,10 +74,16 @@ def normalize(document, path):
                     rendered = text
                 if rendered.strip():
                     page_text[location.page_no].append(rendered)
-    pages = [{"pdf_page": n, "text": "\n\n".join(parts),
-              "warning": None if any(b["text"].strip() for b in blocks if b["pdf_page"] == n)
-              else "No readable text on this page; inspect original."}
-             for n, parts in page_text.items()]
+    pages = [
+        {
+            "pdf_page": n,
+            "text": "\n\n".join(parts),
+            "warning": None
+            if any(b["text"].strip() for b in blocks if b["pdf_page"] == n)
+            else "No readable text on this page; inspect original.",
+        }
+        for n, parts in page_text.items()
+    ]
     return pages, blocks
 
 
@@ -102,8 +115,14 @@ def convert(path, output, formula=False):
     else:
         warnings.append("Formula LaTeX is model-generated and must be checked against the original.")
     errors = [str(error) for error in result.errors]
-    return {"pages": pages, "blocks": blocks, "limitations": warnings,
-            "partial": state == "partial_success", "errors": errors,
-            "backend": "docling", "backend_version": version("docling"),
-            "options": {"ocr": False, "table_structure": True, "formula_enrichment": formula},
-            "artifacts": {"raw_json": str(raw.resolve()), "markdown": str((output / 'document.md').resolve())}}
+    return {
+        "pages": pages,
+        "blocks": blocks,
+        "limitations": warnings,
+        "partial": state == "partial_success",
+        "errors": errors,
+        "backend": "docling",
+        "backend_version": version("docling"),
+        "options": {"ocr": False, "table_structure": True, "formula_enrichment": formula},
+        "artifacts": {"raw_json": str(raw.resolve()), "markdown": str((output / "document.md").resolve())},
+    }

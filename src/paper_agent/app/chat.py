@@ -6,6 +6,7 @@ from pathlib import Path
 
 from paper_agent.agent.planning import PlanningError
 from paper_agent.agent.session import LearningSession
+from paper_agent.bootstrap import initialize_data
 from paper_agent.ingestion.library import Library
 
 
@@ -21,9 +22,11 @@ def chat_lock(data):
         try:
             if os.name == "nt":
                 import msvcrt
+
                 msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
+
                 fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise PlanningError("chat_busy", "Another chat is using this data directory.") from None
@@ -50,7 +53,10 @@ def read_turn(read=input):
 
 def interact(session, read=input, emit=print):
     emit("回答可写多行，单独一行 . 提交；输入“保存”确认候选记录。")
-    emit(":pause 暂停并退出；:status 查看状态；:end 请求验证后结束；:stop 明确提前退出（不算通过）；:do reading 具体要求 可指定行为。")
+    emit(
+        ":pause 暂停并退出；:status 查看状态；:end 请求验证后结束；"
+        ":stop 明确提前退出（不算通过）；:do reading 具体要求 可指定行为。"
+    )
     shown = 0
     try:
         while True:
@@ -70,7 +76,21 @@ def interact(session, read=input, emit=print):
             emit(state.get("prompt", "请回答。"))
             text = read_turn(read)
             if text == ":status":
-                emit("阶段：" + {"planning": "制定规划", "selecting": "选择下一步", "behavior": "学习交流", "reviewing": "学习复盘", "decision": "等待结束决定", "ended": "已结束"}[state["phase"]] + "；本次模型调用：" + str(state["model_calls"]) + "/" + str(state["max_calls"]))
+                emit(
+                    "阶段："
+                    + {
+                        "planning": "制定规划",
+                        "selecting": "选择下一步",
+                        "behavior": "学习交流",
+                        "reviewing": "学习复盘",
+                        "decision": "等待结束决定",
+                        "ended": "已结束",
+                    }[state["phase"]]
+                    + "；本次模型调用："
+                    + str(state["model_calls"])
+                    + "/"
+                    + str(state["max_calls"])
+                )
                 continue
             session.reply(text)
     except (EOFError, KeyboardInterrupt):
@@ -83,7 +103,6 @@ def interact(session, read=input, emit=print):
 
 
 def run_chat(data, paper=None, goal=None, resume=None, max_calls=40, backend="docling", read=input, emit=print):
-    from paper_agent.bootstrap import initialize_data
     initialize_data(data)
     with chat_lock(data):
         session = LearningSession(data, notify=emit)
@@ -101,7 +120,11 @@ def run_chat(data, paper=None, goal=None, resume=None, max_calls=40, backend="do
                     for index, item in enumerate(papers, 1):
                         emit(str(index) + ". " + item["title"])
                     selected = read("选择论文序号，或输入本地 PDF 路径 > ").strip().strip('"')
-                    paper = papers[int(selected) - 1]["id"] if selected.isdecimal() and 1 <= int(selected) <= len(papers) else selected
+                    paper = (
+                        papers[int(selected) - 1]["id"]
+                        if selected.isdecimal() and 1 <= int(selected) <= len(papers)
+                        else selected
+                    )
             path = Path(paper)
             if path.is_file():
                 paper = library.import_pdf(path)["paper"]["id"]

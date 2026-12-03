@@ -1,7 +1,8 @@
 """Archive only application payload, never runtime files produced during verification."""
+
 import argparse
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZIP_DEFLATED, ZipFile
 
 parser = argparse.ArgumentParser()
 parser.add_argument("folder", type=Path)

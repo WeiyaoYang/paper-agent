@@ -36,9 +36,21 @@ class ProfileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "unused-data"
             result = subprocess.run(
-                [sys.executable, "-m", "paper_agent", "--data", str(database),
-                 "profile", "--file", str(DEFAULT_PROFILE), "--fields", "knowledge_mastery"],
-                capture_output=True, encoding="utf-8", check=True,
+                [
+                    sys.executable,
+                    "-m",
+                    "paper_agent",
+                    "--data",
+                    str(database),
+                    "profile",
+                    "--file",
+                    str(DEFAULT_PROFILE),
+                    "--fields",
+                    "knowledge_mastery",
+                ],
+                capture_output=True,
+                encoding="utf-8",
+                check=True,
             )
             self.assertEqual([], json.loads(result.stdout)["result"]["knowledge_mastery"])
             self.assertFalse(database.exists())

@@ -1,20 +1,22 @@
 """Validate and persist behavior records; models never assign official IDs."""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-from paper_agent.storage.json_files import write_json
 from paper_agent.paths import project_root
+from paper_agent.storage.json_files import write_json
 
 ROOT = project_root()
-KINDS = {"verification": ("verification-record", "7qarecords", "verify"),
-         "reading": ("reading-record", "6readingrecords", "read"),
-         "qa": ("qa-record", "7qarecords", "qa"),
-         "discussion": ("discussion-record", "8discussionrecords", "discussion")}
+KINDS = {
+    "verification": ("verification-record", "7qarecords", "verify"),
+    "reading": ("reading-record", "6readingrecords", "read"),
+    "qa": ("qa-record", "7qarecords", "qa"),
+    "discussion": ("discussion-record", "8discussionrecords", "discussion"),
+}
 
 
 def schema(name):
@@ -63,10 +65,15 @@ class RecordStore:
         self.output, self.data, self.library = Path(output), Path(data), library
 
     def envelope(self, state, content, prefix):
-        record = {"schema_version": 1, "id": prefix + "_" + uuid4().hex,
-                "run_id": state["run_id"], "paper_id": state["paper_id"],
-                "paper_content_id": state["parse_run_id"],
-                "created_at": datetime.now(timezone.utc).isoformat(), "content": content}
+        record = {
+            "schema_version": 1,
+            "id": prefix + "_" + uuid4().hex,
+            "run_id": state["run_id"],
+            "paper_id": state["paper_id"],
+            "paper_content_id": state["parse_run_id"],
+            "created_at": datetime.now(UTC).isoformat(),
+            "content": content,
+        }
         if state.get("plan_id"):
             record["plan_id"] = state["plan_id"]
         return record
@@ -100,15 +107,22 @@ class RecordStore:
             quote = normalize(evaluation["answer_quote"])
             if not quote:
                 if evaluation["assessment"] != "insufficient_evidence":
-                    raise ValueError(evaluation["question_id"] + ": answer_quote is empty. Quote the user's actual words this "
-                                     "assessment is based on, or assess insufficient_evidence if the user did not answer it.")
+                    raise ValueError(
+                        evaluation["question_id"] + ": answer_quote is empty. Quote the user's actual words this "
+                        "assessment is based on, or assess insufficient_evidence if the user did not answer it."
+                    )
                 continue
             # A batch reply is stored whole on each question; follow-up replies (after clarification) also count.
-            replies = [m["text"] for m in state.get("messages", [])[question["asked_at"]:] if m["role"] == "user"] \
-                if "asked_at" in question else [question["user_answer"]]
+            replies = (
+                [m["text"] for m in state.get("messages", [])[question["asked_at"] :] if m["role"] == "user"]
+                if "asked_at" in question
+                else [question["user_answer"]]
+            )
             if not any(quote in normalize(text) for text in replies):
-                raise ValueError(evaluation["question_id"] + ": answer_quote is not a verbatim excerpt of the user's replies "
-                                 "to this question. Copy the exact words, or assess insufficient_evidence.")
+                raise ValueError(
+                    evaluation["question_id"] + ": answer_quote is not a verbatim excerpt of the user's replies "
+                    "to this question. Copy the exact words, or assess insufficient_evidence."
+                )
 
     def save(self, state, candidate):
         self.validate_candidate(state, candidate)
@@ -127,8 +141,11 @@ class RecordStore:
                 if key in labels:
                     raise ValueError("Duplicate concept names in candidate.")
                 labels.add(key)
-                matches = [rec for rec in find_concepts(self.data, concept["name"], limit=None)
-                           if key in {normalize(v) for v in [rec["content"]["name"], *rec["content"]["aliases"]]}]
+                matches = [
+                    rec
+                    for rec in find_concepts(self.data, concept["name"], limit=None)
+                    if key in {normalize(v) for v in [rec["content"]["name"], *rec["content"]["aliases"]]}
+                ]
                 if len(matches) > 1:
                     raise ValueError("Ambiguous existing concept; clarify before recording.")
                 if matches:
@@ -138,8 +155,12 @@ class RecordStore:
                 record = self.envelope(state, content, "concept")
                 pending.append(("knowledge-point", "10knowledgepoints", record))
                 concept_ids.append(record["id"])
-            content = {**candidate["note"], "concept_ids": list(dict.fromkeys(concept_ids)),
-                       "author": "agent", "verification_status": "unverified"}
+            content = {
+                **candidate["note"],
+                "concept_ids": list(dict.fromkeys(concept_ids)),
+                "author": "agent",
+                "verification_status": "unverified",
+            }
             pending.append(("knowledge-note", "9knowledgenotes", self.envelope(state, content, "note")))
         for name, _, record in pending:
             Draft202012Validator(schema(name), format_checker=FormatChecker()).validate(record)

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,14 +7,27 @@ name = "personal-paper-agent"
 version = "0.1.0"
 description = "Personal paper learning agent with interactive planning, behaviors and verification"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["pdfplumber>=0.11,<0.12", "jsonschema>=4,<5"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: Microsoft :: Windows",
+  "Natural Language :: Chinese (Simplified)",
+]
 
 [project.optional-dependencies]
 docling = ["docling>=2.70,<3"]
 models = ["openai>=2,<4", "python-dotenv>=1,<2"]
 desktop = ["PySide6>=6.8,<7"]
 build = ["pyinstaller>=6.16,<7"]
+dev = ["ruff>=0.14,<0.15"]
+
+[project.urls]
+Homepage = "https://github.com/WeiyaoYang/paper-agent"
+Issues = "https://github.com/WeiyaoYang/paper-agent/issues"
+Changelog = "https://github.com/WeiyaoYang/paper-agent/blob/main/CHANGELOG.md"
 
 [project.scripts]
 paper-agent = "paper_agent.app.cli:main"
@@ -22,3 +35,22 @@ paper-agent-desktop = "paper_agent.app.desktop:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = [".cache", ".runtime", "build", "dist", "tmp"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, pyupgrade, bugbear, simplify
+select = ["E", "W", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests put tests/ on sys.path and import the shared fixture before the package under test.
+"tests/*" = ["E402", "I001"]
+# PyInstaller spec files are executed with injected globals.
+"scripts/portable.spec" = ["F821"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["paper_agent"]

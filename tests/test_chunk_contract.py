@@ -1,4 +1,5 @@
 """Chunk contract tests only; no production chunking or index generation."""
+
 import copy
 import hashlib
 import json
@@ -31,18 +32,36 @@ class ChunkContractTests(unittest.TestCase):
     def test_synthetic_example_matches_source_span_hash_and_documented_id(self):
         self.validator.validate(self.example)
         source_text = "合成示例：图像与语言是输入，连续动作是输出。"
-        source_bytes = json.dumps({"content": {"content": source_text}}, ensure_ascii=False, separators=(",", ":")).encode()
+        source_bytes = json.dumps(
+            {"content": {"content": source_text}}, ensure_ascii=False, separators=(",", ":")
+        ).encode()
         self.assertEqual(hashlib.sha256(source_bytes).hexdigest(), self.example["source_hash"])
         span = self.example["span"]
-        self.assertEqual(source_text[span["start"]:span["end"]], self.example["text"])
-        material = {"record": self.example["origin"]["record"], "source_hash": self.example["source_hash"],
-                    "policy_version": self.example["policy_version"], "content_pointer": self.example["origin"]["content_pointer"],
-                    "start": span["start"], "end": span["end"]}
-        digest = hashlib.sha256(json.dumps(material, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+        self.assertEqual(source_text[span["start"] : span["end"]], self.example["text"])
+        material = {
+            "record": self.example["origin"]["record"],
+            "source_hash": self.example["source_hash"],
+            "policy_version": self.example["policy_version"],
+            "content_pointer": self.example["origin"]["content_pointer"],
+            "start": span["start"],
+            "end": span["end"],
+        }
+        digest = hashlib.sha256(
+            json.dumps(material, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+        ).hexdigest()
         self.assertEqual("fragment_" + digest, self.example["fragment_id"])
 
     def test_missing_identity_provenance_and_limits_are_rejected(self):
-        for name in ("fragment_id", "source_hash", "policy_version", "origin", "span", "attribution", "verification", "limitations"):
+        for name in (
+            "fragment_id",
+            "source_hash",
+            "policy_version",
+            "origin",
+            "span",
+            "attribution",
+            "verification",
+            "limitations",
+        ):
             value = copy.deepcopy(self.example)
             del value[name]
             with self.assertRaises(ValidationError):
@@ -75,7 +94,12 @@ class ChunkContractTests(unittest.TestCase):
         value["origin"]["record"]["object_type"] = "paper_content"
         with self.assertRaises(ValidationError):
             self.validator.validate(value)
-        value["origin"]["paper_location"] = {"paper_id": "paper_example", "paper_content_id": "parse_example", "pdf_page": 1, "block_id": None}
+        value["origin"]["paper_location"] = {
+            "paper_id": "paper_example",
+            "paper_content_id": "parse_example",
+            "pdf_page": 1,
+            "block_id": None,
+        }
         self.validator.validate(value)
         value["origin"]["record"]["object_type"] = "knowledge_note"
         with self.assertRaises(ValidationError):

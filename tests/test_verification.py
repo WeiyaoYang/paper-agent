@@ -6,14 +6,16 @@ from pathlib import Path
 from unittest.mock import patch
 
 from paper_agent.agent.behavior import BehaviorRunner
-from paper_agent.agent.planning import ROOT, PlanningError
+from paper_agent.agent.planning import PlanningError
 from paper_agent.storage.behavior_records import RecordStore
 from paper_agent.storage.json_files import write_json
 
 
 def response(name, args):
-    return {"status": "completed", "output": [{"type": "function_call", "name": name,
-            "arguments": json.dumps(args), "call_id": "test-call"}]}
+    return {
+        "status": "completed",
+        "output": [{"type": "function_call", "name": name, "arguments": json.dumps(args), "call_id": "test-call"}],
+    }
 
 
 class VerificationTests(unittest.TestCase):
@@ -23,9 +25,12 @@ class VerificationTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.paper = json.loads(next((DATA / "results/4papers").glob("*.json")).read_text(encoding="utf-8"))
         self.plan_id = "planning_" + "a" * 32
-        self.plan = {"part": "planning", "goal": "理解动作输入与输出", "materials": [
-            {"paper_id": self.paper["id"], "paper_content_id": self.paper["active_run_id"]}],
-            "plan": [{"behavior": "verification", "description": "回答理解问题"}]}
+        self.plan = {
+            "part": "planning",
+            "goal": "理解动作输入与输出",
+            "materials": [{"paper_id": self.paper["id"], "paper_content_id": self.paper["active_run_id"]}],
+            "plan": [{"behavior": "verification", "description": "回答理解问题"}],
+        }
         self.plan_path = self.root / "results/3learningnotes" / (self.plan_id + ".json")
         write_json(self.plan_path, self.plan)
 
@@ -36,11 +41,23 @@ class VerificationTests(unittest.TestCase):
         return runner
 
     def candidate(self, assessment="passed", quote="图像和语言输入"):
-        return {"plan_id": self.plan_id, "goal": self.plan["goal"], "assessment": assessment,
-                "evaluations": [{"question_id": "q1", "assessment": "correct" if assessment == "passed" else "partial",
-                                 "answer_quote": quote,
-                                 "reference_answer": "图像和语言进入模型，输出连续动作。", "feedback": "本次回答的判断依据。"}],
-                "summary": "本次理解验证", "sources": [], "unresolved_questions": []}
+        return {
+            "plan_id": self.plan_id,
+            "goal": self.plan["goal"],
+            "assessment": assessment,
+            "evaluations": [
+                {
+                    "question_id": "q1",
+                    "assessment": "correct" if assessment == "passed" else "partial",
+                    "answer_quote": quote,
+                    "reference_answer": "图像和语言进入模型，输出连续动作。",
+                    "feedback": "本次回答的判断依据。",
+                }
+            ],
+            "summary": "本次理解验证",
+            "sources": [],
+            "unresolved_questions": [],
+        }
 
     def start(self, runner):
         # Only fixture core inputs differ; all paper reads still use the existing library.
@@ -51,16 +68,31 @@ class VerificationTests(unittest.TestCase):
         return runner.start(self.paper["id"], "请验证理解", "verification", self.plan_id)
 
     def ask(self):
-        return response("ask_verification_questions", {"questions": [{"question": "输入和输出是什么？", "goal": self.plan["goal"]}]})
+        return response(
+            "ask_verification_questions", {"questions": [{"question": "输入和输出是什么？", "goal": self.plan["goal"]}]}
+        )
 
     def save_result_fixture(self, runner, result):
         state = runner.load(result["run_id"])
         record = json.loads(Path(state["record_paths"][0]).read_text(encoding="utf-8"))
         path = self.root / "results/3learningnotes" / (state["plan_id"] + "." + result["run_id"] + ".result.json")
-        value = {"part": "result", "plan_id": state["plan_id"], "goal_achieved": record["content"]["assessment"] == "passed",
-                 "reason": "测试结果", "question_ids": ["q1"], "verification_record_id": record["id"],
-                 "changes": [{"object_type": "paper", "object_id": state["paper_id"], "action": "used", "description": "论文"},
-                             {"object_type": "paper_content", "object_id": state["parse_run_id"], "action": "used", "description": "内容"}]}
+        value = {
+            "part": "result",
+            "plan_id": state["plan_id"],
+            "goal_achieved": record["content"]["assessment"] == "passed",
+            "reason": "测试结果",
+            "question_ids": ["q1"],
+            "verification_record_id": record["id"],
+            "changes": [
+                {"object_type": "paper", "object_id": state["paper_id"], "action": "used", "description": "论文"},
+                {
+                    "object_type": "paper_content",
+                    "object_id": state["parse_run_id"],
+                    "action": "used",
+                    "description": "内容",
+                },
+            ],
+        }
         write_json(path, value)
         write_json(self.root / "runs/reviews" / result["run_id"] / "state.json", {"result_path": str(path)})
 
@@ -96,7 +128,9 @@ class VerificationTests(unittest.TestCase):
     def test_partial_answers_cannot_pass_and_end_is_early(self):
         runner = self.runner(lambda *a, **kw: self.ask())
         result = self.start(runner)
-        runner.generator = lambda *a, **kw: response("propose_record", self.candidate("needs_more_learning", "输入是图像"))
+        runner.generator = lambda *a, **kw: response(
+            "propose_record", self.candidate("needs_more_learning", "输入是图像")
+        )
         result = runner.resume(result["run_id"], "我只知道输入是图像。")
         state = runner.load(result["run_id"])
         bad = self.candidate("needs_more_learning", "输入是图像")
@@ -127,23 +161,43 @@ class VerificationTests(unittest.TestCase):
     def two_question_candidate(self, q2_assessment, q2_quote):
         value = self.candidate("needs_more_learning", "图像和语言输入")
         value["evaluations"][0]["assessment"] = "correct"
-        value["evaluations"].append({"question_id": "q2", "assessment": q2_assessment, "answer_quote": q2_quote,
-                                     "reference_answer": "输出连续动作。", "feedback": "按真实回答判断。"})
+        value["evaluations"].append(
+            {
+                "question_id": "q2",
+                "assessment": q2_assessment,
+                "answer_quote": q2_quote,
+                "reference_answer": "输出连续动作。",
+                "feedback": "按真实回答判断。",
+            }
+        )
         return value
 
     def test_unanswered_question_in_batch_cannot_be_graded_from_thin_air(self):
-        ask_two = response("ask_verification_questions", {"questions": [
-            {"question": "输入是什么？", "goal": self.plan["goal"]}, {"question": "输出是什么？", "goal": self.plan["goal"]}]})
+        ask_two = response(
+            "ask_verification_questions",
+            {
+                "questions": [
+                    {"question": "输入是什么？", "goal": self.plan["goal"]},
+                    {"question": "输出是什么？", "goal": self.plan["goal"]},
+                ]
+            },
+        )
         runner = self.runner(lambda *a, **kw: ask_two)
         result = self.start(runner)
-        replies = iter([response("propose_record", self.two_question_candidate("correct", "输出连续动作")),
-                        response("propose_record", self.two_question_candidate("correct", "")),
-                        response("propose_record", self.two_question_candidate("insufficient_evidence", ""))])
+        replies = iter(
+            [
+                response("propose_record", self.two_question_candidate("correct", "输出连续动作")),
+                response("propose_record", self.two_question_candidate("correct", "")),
+                response("propose_record", self.two_question_candidate("insufficient_evidence", "")),
+            ]
+        )
         errors = []
+
         def model(history, *a, **kw):
             if json.loads(history[-1]["output"]).get("error"):
                 errors.append(json.loads(history[-1]["output"])["message"])
             return next(replies)
+
         runner.generator = model
         # The user answers only q1; the whole reply is still stored on both questions.
         result = runner.resume(result["run_id"], "q1：图像和语言输入")
@@ -157,7 +211,9 @@ class VerificationTests(unittest.TestCase):
     def test_answer_after_clarification_counts_and_earlier_text_does_not(self):
         runner = self.runner(lambda *a, **kw: self.ask())
         result = self.start(runner)
-        runner.generator = lambda *a, **kw: response("talk_to_user", {"message": "问的是模型的输入输出。", "question": "请再回答一次。"})
+        runner.generator = lambda *a, **kw: response(
+            "talk_to_user", {"message": "问的是模型的输入输出。", "question": "请再回答一次。"}
+        )
         result = runner.resume(result["run_id"], "不太懂题目意思")
         runner.generator = lambda *a, **kw: response("propose_record", self.candidate(quote="输出连续动作"))
         result = runner.resume(result["run_id"], "图像和语言输入，输出连续动作。")
@@ -165,7 +221,9 @@ class VerificationTests(unittest.TestCase):
         state = runner.load(result["run_id"])
         # The original request (before the question was asked) is not an answer.
         with self.assertRaises(ValueError):
-            RecordStore(self.root, self.root, runner.library).validate_candidate(state, self.candidate(quote="请验证理解"))
+            RecordStore(self.root, self.root, runner.library).validate_candidate(
+                state, self.candidate(quote="请验证理解")
+            )
 
     def test_verification_requires_saved_plan(self):
         runner = BehaviorRunner(output_root=self.root)

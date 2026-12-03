@@ -66,8 +66,7 @@ class LibraryTests(unittest.TestCase):
 
     def test_partial_pages_persist_and_reparse_has_stable_ids(self):
         paper_id = self.imported()
-        pages = [SimpleNamespace(extract_text=lambda **kw: "first page"),
-                 SimpleNamespace(extract_text=lambda **kw: "")]
+        pages = [SimpleNamespace(extract_text=lambda **kw: "first page"), SimpleNamespace(extract_text=lambda **kw: "")]
         with patch("pdfplumber.open") as opened:
             opened.return_value.__enter__.return_value.pages = pages
             result = self.lib.parse(paper_id)
@@ -92,11 +91,24 @@ class LibraryTests(unittest.TestCase):
 
     def test_docling_adapter_keeps_provenance_and_old_blocks(self):
         paper_id = self.imported()
+
         def converted(*args):
-            return {"pages": [{"pdf_page": 1, "text": "left then right", "warning": None}],
-                    "blocks": [{"pdf_page": 1, "order": 0, "type": "text", "text": "left",
-                                "bbox": {"l": 10, "t": 20, "r": 30, "b": 40}}],
-                    "limitations": ["test limitation"], "partial": False, "backend": "docling"}
+            return {
+                "pages": [{"pdf_page": 1, "text": "left then right", "warning": None}],
+                "blocks": [
+                    {
+                        "pdf_page": 1,
+                        "order": 0,
+                        "type": "text",
+                        "text": "left",
+                        "bbox": {"l": 10, "t": 20, "r": 30, "b": 40},
+                    }
+                ],
+                "limitations": ["test limitation"],
+                "partial": False,
+                "backend": "docling",
+            }
+
         with patch("paper_agent.ingestion.docling_backend.convert", side_effect=converted):
             self.lib.parse(paper_id, backend="docling")
             first = self.lib.read(paper_id)

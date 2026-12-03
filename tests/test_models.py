@@ -30,10 +30,14 @@ class ModelTests(unittest.TestCase):
             factory.assert_not_called()
 
     def test_success_logs_usage_not_key_or_content(self):
-        usage = {"input_tokens": 12, "output_tokens": 8,
-                 "output_tokens_details": {"reasoning_tokens": 3}}
-        response = SimpleNamespace(id="resp_test", model="test-model", status="completed",
-                                   output_text="test answer", usage=SimpleNamespace(model_dump=lambda: usage))
+        usage = {"input_tokens": 12, "output_tokens": 8, "output_tokens_details": {"reasoning_tokens": 3}}
+        response = SimpleNamespace(
+            id="resp_test",
+            model="test-model",
+            status="completed",
+            output_text="test answer",
+            usage=SimpleNamespace(model_dump=lambda: usage),
+        )
         with patch("openai.OpenAI") as factory:
             create = factory.return_value.__enter__.return_value.responses.create
             create.return_value = response
@@ -49,13 +53,30 @@ class ModelTests(unittest.TestCase):
 
     def test_tool_response_preserves_items_and_request_options(self):
         item = SimpleNamespace(model_dump=lambda **kw: {"type": "reasoning", "encrypted_content": "opaque"})
-        response = SimpleNamespace(id="resp_test", model="test-model", status="completed",
-                                   output_text="", usage=None, output=[item, SimpleNamespace(model_dump=lambda **kw: {"type": "function_call", "name": "read", "arguments": "{}", "call_id": "test"})])
+        response = SimpleNamespace(
+            id="resp_test",
+            model="test-model",
+            status="completed",
+            output_text="",
+            usage=None,
+            output=[
+                item,
+                SimpleNamespace(
+                    model_dump=lambda **kw: {
+                        "type": "function_call",
+                        "name": "read",
+                        "arguments": "{}",
+                        "call_id": "test",
+                    }
+                ),
+            ],
+        )
         with patch("openai.OpenAI") as factory:
             create = factory.return_value.__enter__.return_value.responses.create
             create.return_value = response
-            result = generate_text([{"role": "user", "content": "task"}], "policy", tools=[],
-                                   env_file=self.env, usage_path=self.log)
+            result = generate_text(
+                [{"role": "user", "content": "task"}], "policy", tools=[], env_file=self.env, usage_path=self.log
+            )
             self.assertEqual("reasoning", result["output"][0]["type"])
             self.assertNotIn("warning", result)
             self.assertFalse(create.call_args.kwargs["parallel_tool_calls"])
@@ -78,8 +99,13 @@ class ModelTests(unittest.TestCase):
         self.assertNotIn("test-only-not-real", self.log.read_text(encoding="utf-8"))
 
     def test_incomplete_response_keeps_usage_and_does_not_retry(self):
-        response = SimpleNamespace(id="resp_test", model="test-model", status="incomplete",
-                                   output_text="", usage=SimpleNamespace(model_dump=lambda: {"output_tokens": 1024}))
+        response = SimpleNamespace(
+            id="resp_test",
+            model="test-model",
+            status="incomplete",
+            output_text="",
+            usage=SimpleNamespace(model_dump=lambda: {"output_tokens": 1024}),
+        )
         with patch("openai.OpenAI") as factory:
             create = factory.return_value.__enter__.return_value.responses.create
             create.return_value = response
@@ -91,4 +117,6 @@ class ModelTests(unittest.TestCase):
             response.incomplete_details = SimpleNamespace(reason="max_output_tokens")
             result = self.call()
             self.assertEqual("max_output_tokens", result["incomplete_reason"])
-            self.assertIn('"incomplete_reason": "max_output_tokens"', self.log.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertIn(
+                '"incomplete_reason": "max_output_tokens"', self.log.read_text(encoding="utf-8").splitlines()[-1]
+            )

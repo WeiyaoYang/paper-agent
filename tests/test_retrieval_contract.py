@@ -1,4 +1,5 @@
 """Contract examples only: no retrieval, embeddings, personal data, or API calls."""
+
 import copy
 import json
 import unittest
@@ -60,7 +61,9 @@ class RetrievalContractTests(unittest.TestCase):
             lambda r: r.update(expansion_paths=[]),
             lambda r: r.update(methods=["semantic"]),
             lambda r: r["expansion_paths"][0]["records"][1].update(object_type="paper"),
-            lambda r: r["expansion_paths"][0]["records"].append({"object_type": "paper", "record_id": "extra", "version": None}),
+            lambda r: r["expansion_paths"][0]["records"].append(
+                {"object_type": "paper", "record_id": "extra", "version": None}
+            ),
         )
         for mutation in mutations:
             value = copy.deepcopy(self.example)
@@ -80,7 +83,13 @@ class RetrievalContractTests(unittest.TestCase):
 
     def test_review_claim_requires_evidence_and_does_not_follow_learning_pass(self):
         item = self.example["results"][0]
-        item["verification"]["learning_assessments"] = [{"goal": "合成学习目标", "assessment": "passed", "assessment_record": {"object_type": "qa_record", "record_id": "verify_example", "version": None}}]
+        item["verification"]["learning_assessments"] = [
+            {
+                "goal": "合成学习目标",
+                "assessment": "passed",
+                "assessment_record": {"object_type": "qa_record", "record_id": "verify_example", "version": None},
+            }
+        ]
         self.validator.validate(self.example)
         self.assertEqual("unverified", item["verification"]["content_status"])
         item["verification"]["content_status"] = "reviewed"

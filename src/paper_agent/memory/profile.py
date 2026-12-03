@@ -2,8 +2,8 @@
 
 import json
 from pathlib import Path
-from paper_agent.paths import project_root
 
+from paper_agent.paths import project_root
 
 DEFAULT_PROFILE = project_root() / "data" / "results" / "1profile" / "current.json"
 
@@ -23,9 +23,13 @@ def load_profile(path=None, fields=None):
     except (json.JSONDecodeError, UnicodeError) as exc:
         raise ProfileError("invalid_profile", f"Profile is not valid UTF-8 JSON: {exc}") from exc
     required_types = {
-        "profile_id": str, "revision": int, "sources": dict,
-        "background": dict, "knowledge_background": dict,
-        "learning_preferences": dict, "knowledge_mastery": list,
+        "profile_id": str,
+        "revision": int,
+        "sources": dict,
+        "background": dict,
+        "knowledge_background": dict,
+        "learning_preferences": dict,
+        "knowledge_mastery": list,
     }
     if not isinstance(profile, dict) or profile.get("schema_version") != 1:
         raise ProfileError("invalid_profile", "Expected a profile object with schema_version 1.")

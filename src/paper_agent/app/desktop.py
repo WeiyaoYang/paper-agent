@@ -1,26 +1,65 @@
 """Native desktop shell for the existing persistent learning coordinator."""
+
+import html
 import json
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal, QUrl, QTimer, QByteArray, QSize
+from PySide6.QtCore import QByteArray, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QFont,
+    QFontDatabase,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QTransform,
+)
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtGui import (QDesktopServices, QFont, QFontDatabase, QIcon, QPixmap,
-    QPainter, QPainterPath, QLinearGradient, QColor, QPen, QTransform)
-from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QPushButton, QLabel, QStackedWidget, QTreeWidget, QTreeWidgetItem, QTextBrowser,
-    QPlainTextEdit, QComboBox, QFileDialog, QInputDialog, QMenu, QMessageBox, QSplitter, QLineEdit)
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QSplitter,
+    QStackedWidget,
+    QTextBrowser,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from paper_agent.agent.planning import ROOT
 from paper_agent.agent.session import LearningSession
 from paper_agent.app.chat import chat_lock
 from paper_agent.app.desktop_store import DesktopStore
-from paper_agent.ingestion.library import Library
 from paper_agent.bootstrap import initialize_data
+from paper_agent.ingestion.library import Library
 
-STATUS = {"active": "准备继续", "waiting_plan": "等待目标澄清", "waiting_answer": "等待回答",
-          "waiting_save": "等待确认保存", "waiting_end": "等待结束决定", "paused": "已暂停",
-          "completed": "已完成", "ended_early": "提前结束", "blocked": "运行已停止"}
+STATUS = {
+    "active": "准备继续",
+    "waiting_plan": "等待目标澄清",
+    "waiting_answer": "等待回答",
+    "waiting_save": "等待确认保存",
+    "waiting_end": "等待结束决定",
+    "paused": "已暂停",
+    "completed": "已完成",
+    "ended_early": "提前结束",
+    "blocked": "运行已停止",
+}
 
 
 def ui_icon(name):
@@ -31,14 +70,18 @@ def ui_icon(name):
         "folder-plus": '<path d="M3 7V5h6l2 2h10v13H3zM12 11v6m-3-3h6"/>',
         "chat": '<path d="M4 4h16v12H9l-5 4zM8 8h8M8 12h5"/>',
         "clock": '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
-        "settings": '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+        "settings": '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>'
+        '<path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
         "import": '<path d="M12 3v12m-4-4 4 4 4-4M4 15v6h16v-6"/>',
         "document": '<path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h6"/>',
         "send": '<path d="M12 20V4m-6 6 6-6 6 6"/>',
     }
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-           '<g fill="none" stroke="#5276a1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'
-           + paths[name] + '</g></svg>')
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
+        '<g fill="none" stroke="#5276a1" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'
+        + paths[name]
+        + "</g></svg>"
+    )
     renderer = QSvgRenderer(QByteArray(svg.encode()))
     pixmap = QPixmap(48, 48)
     pixmap.fill(Qt.transparent)
@@ -83,7 +126,12 @@ class Job(QThread):
                     session_id, text = self.payload
                     state = json.loads(session.path(session_id).read_text(encoding="utf-8"))
                     # Opening may advance paused work. Never append a reply against a stale prompt.
-                    if state["status"] in ("paused", "active") or state.get("in_flight") or state.get("reply_pending") or state.get("selection_pending"):
+                    if (
+                        state["status"] in ("paused", "active")
+                        or state.get("in_flight")
+                        or state.get("reply_pending")
+                        or state.get("selection_pending")
+                    ):
                         session.open(session_id)
                     else:
                         session.validator.validate(state)
@@ -93,7 +141,11 @@ class Job(QThread):
         except Exception as exc:
             # Never surface raw SDK errors or credential-bearing environment values.
             code = getattr(exc, "code", None)
-            self.failed.emit("操作未完成（" + str(code or type(exc).__name__) + "）。已保存的进度保留，请查看当前状态。模型请求不会自动重试。")
+            self.failed.emit(
+                "操作未完成（"
+                + str(code or type(exc).__name__)
+                + "）。已保存的进度保留，请查看当前状态。模型请求不会自动重试。"
+            )
 
 
 class Composer(QPlainTextEdit):
@@ -108,6 +160,7 @@ class Composer(QPlainTextEdit):
 
 class WelcomeHeadline(QWidget):
     """Resolution-independent outlined lettering for the welcome screen."""
+
     def __init__(self, text="我要吃白饭！"):
         super().__init__()
         self.text = text
@@ -130,8 +183,9 @@ class WelcomeHeadline(QWidget):
             transform.scale(1.04, [1.02, 1.09, 1.0, 1.08, 1.03, 1.13][index])
             path.addPath(transform.map(glyph))
         bounds = path.boundingRect()
-        painter.translate((self.width() - bounds.width()) / 2 - bounds.left(),
-                          (self.height() - bounds.height()) / 2 - bounds.top())
+        painter.translate(
+            (self.width() - bounds.width()) / 2 - bounds.left(), (self.height() - bounds.height()) / 2 - bounds.top()
+        )
         painter.translate(3, 6)
         painter.strokePath(path, QPen(QColor("#9eafe1"), 14, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         painter.fillPath(path, QColor("#9eafe1"))
@@ -144,7 +198,7 @@ class WelcomeHeadline(QWidget):
         gradient.setColorAt(1, QColor("#bad5ff"))
         painter.fillPath(path, gradient)
         painter.setPen(QPen(QColor("#516db2"), 3, Qt.SolidLine, Qt.RoundCap))
-        for x, y, direction in [(bounds.left() - 22, -size * .5, -1), (bounds.right() + 24, -size * .45, 1)]:
+        for x, y, direction in [(bounds.left() - 22, -size * 0.5, -1), (bounds.right() + 24, -size * 0.45, 1)]:
             painter.drawLine(round(x), round(y), round(x + direction * 11), round(y - 8))
             painter.drawLine(round(x + direction * 2), round(y + 12), round(x + direction * 16), round(y + 10))
 
@@ -160,7 +214,15 @@ class Window(QMainWindow):
         self.worker = None
         self.drafts = {}
         self.setWindowTitle("Agent 工作台")
-        self.setWindowIcon(QIcon(str(ROOT / "assets/app-icon-cutout.ico" if (ROOT / "assets/app-icon-cutout.ico").exists() else ROOT / "assets/default-agent.svg")))
+        self.setWindowIcon(
+            QIcon(
+                str(
+                    ROOT / "assets/app-icon-cutout.ico"
+                    if (ROOT / "assets/app-icon-cutout.ico").exists()
+                    else ROOT / "assets/default-agent.svg"
+                )
+            )
+        )
         self.resize(1180, 820)
         self.setMinimumSize(860, 600)
         self.setAcceptDrops(True)
@@ -305,8 +367,11 @@ class Window(QMainWindow):
             available = self.welcome_art.size()
             ratio = self.welcome_art.devicePixelRatioF()
             pixmap = self.welcome_pixmap.scaled(
-                max(1, round(available.width() * ratio)), max(1, round(min(540, available.height()) * ratio)),
-                Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                max(1, round(available.width() * ratio)),
+                max(1, round(min(540, available.height()) * ratio)),
+                Qt.KeepAspectRatio,
+                Qt.SmoothTransformation,
+            )
             pixmap.setDevicePixelRatio(ratio)
             self.welcome_art.setPixmap(pixmap)
 
@@ -326,14 +391,17 @@ class Window(QMainWindow):
 
     def refresh_tree(self):
         collapsed = set()
+
         def remember(node):
             if not node.isExpanded():
                 collapsed.add(node.data(0, Qt.UserRole))
             for index in range(node.childCount()):
                 remember(node.child(index))
+
         for index in range(self.tree.topLevelItemCount()):
             remember(self.tree.topLevelItem(index))
         self.tree.clear()
+
         def section(title, name, icon):
             node = QTreeWidgetItem([title])
             node.setData(0, Qt.UserRole, ("section", name))
@@ -345,6 +413,7 @@ class Window(QMainWindow):
             node.setForeground(0, QColor("#6583a3"))
             self.tree.addTopLevelItem(node)
             return node
+
         folder_section = section("文件夹", "folders", "folder")
         recent_section = section("最近", "recent", "clock")
         folders = {}
@@ -368,11 +437,13 @@ class Window(QMainWindow):
             if state["session_id"] == self.selected:
                 self.tree.setCurrentItem(node)
         self.tree.expandAll()
+
         def restore(node):
             if node.data(0, Qt.UserRole) in collapsed:
                 node.setExpanded(False)
             for index in range(node.childCount()):
                 restore(node.child(index))
+
         for index in range(self.tree.topLevelItemCount()):
             restore(self.tree.topLevelItem(index))
 
@@ -397,7 +468,6 @@ class Window(QMainWindow):
         self.render()
 
     def render(self):
-        import html
         state = self.state()
         busy = self.worker is not None
         self.heading.setText(self.store.meta(state)["title"] if state else "新聊天")
@@ -409,13 +479,27 @@ class Window(QMainWindow):
         for message in messages:
             name = "你" if message["role"] == "user" else "Paper Agent"
             body = html.escape(message["text"]).replace("\n", "<br>")
-            self.transcript.append(f'<p style="color:#727980;font-size:12px">{name}</p><p style="line-height:150%">{body}</p><br>')
+            self.transcript.append(
+                f'<p style="color:#727980;font-size:12px">{name}</p><p style="line-height:150%">{body}</p><br>'
+            )
         if not messages:
-            self.transcript.setHtml("<h2>从一个想弄懂的问题开始</h2><p>选择已有论文，或拖入一份 PDF。描述你的目标，Agent 会与你一起制定学习规划。</p>")
+            self.transcript.setHtml(
+                "<h2>从一个想弄懂的问题开始</h2>"
+                "<p>选择已有论文，或拖入一份 PDF。描述你的目标，Agent 会与你一起制定学习规划。</p>"
+            )
         status = state["status"] if state else "new"
-        self.status.setText((STATUS.get(status, "选择论文，输入学习要求。") + (f' · 模型调用 {state["model_calls"]}/{state["max_calls"]}' if state else "")) if not busy else "任务正在后台运行，可切换查看其他聊天。")
+        self.status.setText(
+            (
+                STATUS.get(status, "选择论文，输入学习要求。")
+                + (f" · 模型调用 {state['model_calls']}/{state['max_calls']}" if state else "")
+            )
+            if not busy
+            else "任务正在后台运行，可切换查看其他聊天。"
+        )
         if status == "blocked":
-            self.status.setText("运行已停止：" + str(state.get("error", "未知错误")) + "。进度已保留，不会自动重放模型请求。")
+            self.status.setText(
+                "运行已停止：" + str(state.get("error", "未知错误")) + "。进度已保留，不会自动重放模型请求。"
+            )
         self.save_button.setVisible(status == "waiting_save")
         self.end_button.setVisible(status == "waiting_end")
         self.continue_button.setVisible(status == "waiting_end")
@@ -452,11 +536,17 @@ class Window(QMainWindow):
             if not self.papers.currentData():
                 QMessageBox.information(self, "先导入论文", "请选择或拖入 PDF。")
                 return
-            from paper_agent.models.client import load_api_key, ModelError
+            from paper_agent.models.client import ModelError, load_api_key
+
             try:
                 load_api_key()
             except ModelError:
-                key, ok = QInputDialog.getText(self, "配置 OpenAI API Key", "仅保存在本机 config/.env.local，不会上传 GitHub。\n使用 OpenAI API 单独计费。请输入密钥：", QLineEdit.Password)
+                key, ok = QInputDialog.getText(
+                    self,
+                    "配置 OpenAI API Key",
+                    "仅保存在本机 config/.env.local，不会上传 GitHub。\n使用 OpenAI API 单独计费。请输入密钥：",
+                    QLineEdit.Password,
+                )
                 if not ok or not key.strip():
                     return
                 key = key.strip()
@@ -468,7 +558,9 @@ class Window(QMainWindow):
                     stream.write("\nOPENAI_API_KEY=" + key + "\n")
             self.launch("create", (self.papers.currentData(), text))
         else:
-            self.store.history(state).append({"role": "user", "text": {":end": "请求验证并准备结束", ":status": "恢复学习"}.get(text, text)})
+            self.store.history(state).append(
+                {"role": "user", "text": {":end": "请求验证并准备结束", ":status": "恢复学习"}.get(text, text)}
+            )
             self.store.save()
             self.launch("reply", (self.selected, text))
         self.input.clear()
@@ -503,7 +595,11 @@ class Window(QMainWindow):
             self.launch("import", paths)
 
     def dragEnterEvent(self, event):
-        if not self.worker and event.mimeData().hasUrls() and all(u.isLocalFile() and Path(u.toLocalFile()).suffix.lower() == ".pdf" for u in event.mimeData().urls()):
+        if (
+            not self.worker
+            and event.mimeData().hasUrls()
+            and all(u.isLocalFile() and Path(u.toLocalFile()).suffix.lower() == ".pdf" for u in event.mimeData().urls())
+        ):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
@@ -529,7 +625,11 @@ class Window(QMainWindow):
         kind, ident = item.data(0, Qt.UserRole)
         if kind == "section":
             return
-        target = self.store.value["chats"][ident] if kind == "chat" else next(f for f in self.store.value["folders"] if f["id"] == ident)
+        target = (
+            self.store.value["chats"][ident]
+            if kind == "chat"
+            else next(f for f in self.store.value["folders"] if f["id"] == ident)
+        )
         menu = QMenu(self)
         rename = menu.addAction("重命名")
         moves = {}
@@ -557,7 +657,9 @@ class Window(QMainWindow):
 
     def closeEvent(self, event):
         if self.worker:
-            QMessageBox.information(self, "任务仍在运行", "请等待当前操作完成再关闭窗口。你可以返回启动页或查看其他聊天。")
+            QMessageBox.information(
+                self, "任务仍在运行", "请等待当前操作完成再关闭窗口。你可以返回启动页或查看其他聊天。"
+            )
             event.ignore()
             return
         self.store.save()
@@ -574,7 +676,8 @@ def configure_appearance(app):
         QWidget { background:#f3f8ff; color:#253c57; }
         QWidget#sidebar, QTreeWidget { background:#e7f0fc; border:0; }
         QLabel#sidebarBrand { font-size:17px; font-weight:600; padding:0 10px 15px; color:#315b88; }
-        QPushButton { background:#ffffff; border:1px solid #cfdef1; border-radius:10px; padding:10px 14px; text-align:left; }
+        QPushButton { background:#ffffff; border:1px solid #cfdef1; border-radius:10px;
+                      padding:10px 14px; text-align:left; }
         QPushButton:hover { background:#e1edff; border-color:#a9c7ec; }
         QPushButton:pressed { background:#cedff8; }
         QPushButton:disabled { color:#97abc2; border-color:#e0e9f5; }
@@ -582,7 +685,8 @@ def configure_appearance(app):
         QPushButton#navigation:hover { background:#d5e5fa; }
         QPushButton#primary { background:#d9e9ff; border-color:#aecdf3; color:#214f89; }
         QTextBrowser { background:#f3f8ff; border:0; padding:16px; font-size:14px; }
-        QPlainTextEdit { background:#ffffff; border:1px solid #c4d8f1; border-radius:14px; padding:12px; selection-background-color:#cce0ff; }
+        QPlainTextEdit { background:#ffffff; border:1px solid #c4d8f1; border-radius:14px; padding:12px;
+                         selection-background-color:#cce0ff; }
         QPlainTextEdit:focus { border:1px solid #7ca9df; }
         QComboBox { background:white; padding:8px; border:1px solid #cfdef1; border-radius:8px; }
         QTreeWidget::item { padding:9px 4px; border-radius:7px; }
@@ -602,14 +706,33 @@ def configure_appearance(app):
 def main():
     if sys.platform == "win32":
         import ctypes
+
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("PersonalAgents.Workbench")
     app = QApplication(sys.argv)
-    app.setWindowIcon(QIcon(str(ROOT / "assets/app-icon-cutout.ico" if (ROOT / "assets/app-icon-cutout.ico").exists() else ROOT / "assets/default-agent.svg")))
+    app.setWindowIcon(
+        QIcon(
+            str(
+                ROOT / "assets/app-icon-cutout.ico"
+                if (ROOT / "assets/app-icon-cutout.ico").exists()
+                else ROOT / "assets/default-agent.svg"
+            )
+        )
+    )
     configure_appearance(app)
     window = Window()
     window.show()
     if window.first_setup:
-        QTimer.singleShot(0, lambda: QMessageBox.information(window, "首次使用", "已自动创建数据目录和空白画像、知识框架。\n请先编辑 data/results/1profile/current.json 和 data/results/2knowledgeframework/knowledge.txt，填写自己的情况。未知掌握程度不会被推断为已掌握。\n随后导入 PDF 并输入学习要求。首次发送时可配置自己的 OpenAI API Key。"))
+        QTimer.singleShot(
+            0,
+            lambda: QMessageBox.information(
+                window,
+                "首次使用",
+                "已自动创建数据目录和空白画像、知识框架。\n"
+                "请先编辑 data/results/1profile/current.json 和 data/results/2knowledgeframework/knowledge.txt，"
+                "填写自己的情况。未知掌握程度不会被推断为已掌握。\n"
+                "随后导入 PDF 并输入学习要求。首次发送时可配置自己的 OpenAI API Key。",
+            ),
+        )
     try:
         with chat_lock(ROOT / "data/runs/desktop"):
             result = app.exec()
@@ -621,4 +744,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

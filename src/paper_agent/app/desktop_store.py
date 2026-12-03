@@ -1,4 +1,5 @@
 """Desktop organization and display history, separate from formal learning records."""
+
 import json
 from pathlib import Path
 from uuid import uuid4
@@ -10,7 +11,9 @@ class DesktopStore:
     def __init__(self, data):
         self.data = Path(data)
         self.path = self.data / "runs/desktop/workspace.json"
-        self.value = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {"folders": [], "chats": {}}
+        self.value = (
+            json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {"folders": [], "chats": {}}
+        )
 
     def save(self):
         write_json(self.path, self.value)
@@ -26,7 +29,11 @@ class DesktopStore:
         for path in (self.data / "runs/chats").glob("chat_*/state.json"):
             state = json.loads(path.read_text(encoding="utf-8"))
             result.append(state)
-        return sorted(result, key=lambda s: self.data.joinpath("runs/chats", s["session_id"], "state.json").stat().st_mtime, reverse=True)
+        return sorted(
+            result,
+            key=lambda s: self.data.joinpath("runs/chats", s["session_id"], "state.json").stat().st_mtime,
+            reverse=True,
+        )
 
     def meta(self, state):
         return self.value["chats"].setdefault(state["session_id"], {"title": state["goal"][:36], "folder": None})
@@ -46,7 +53,7 @@ class DesktopStore:
     def collect(self, state):
         messages = self.history(state)
         meta = self.meta(state)
-        messages.extend({"role": "assistant", "text": e} for e in state["events"][meta.get("event_count", 0):])
+        messages.extend({"role": "assistant", "text": e} for e in state["events"][meta.get("event_count", 0) :])
         meta["event_count"] = len(state["events"])
         prompt = state.get("prompt")
         if state["status"].startswith("waiting_") and prompt and prompt != meta.get("last_prompt"):

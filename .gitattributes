@@ -1,0 +1,13 @@
+# Normalize text to LF in the repository and working tree.
+* text=auto eol=lf
+
+# Windows-only launchers and scripts keep CRLF.
+*.ps1 text eol=crlf
+*.vbs text eol=crlf
+*.pyw text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary

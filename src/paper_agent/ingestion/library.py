@@ -2,13 +2,15 @@
 
 import hashlib
 import json
-from datetime import datetime, timezone
+import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from paper_agent.storage.json_files import write_json
-from paper_agent.paths import project_root
+from jsonschema import Draft202012Validator, ValidationError
 
+from paper_agent.paths import project_root
+from paper_agent.storage.json_files import write_json
 
 LIMITATIONS = [
     "Text extraction only: figures, tables and equations are not reliably reconstructed.",
@@ -25,7 +27,7 @@ class LibraryError(Exception):
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class Library:
@@ -36,17 +38,17 @@ class Library:
         self.papers.mkdir(parents=True, exist_ok=True)
 
     def _save(self, path, value):
-        from jsonschema import Draft202012Validator, ValidationError
         schema_name = "paper" if path.parent == self.papers else "paper-content"
         schema_path = project_root() / "schemas" / (schema_name + ".schema.json")
         try:
             Draft202012Validator(json.loads(schema_path.read_text(encoding="utf-8"))).validate(value)
         except ValidationError as exc:
-            raise LibraryError("invalid_material_record", "Material does not match its schema: " + str(list(exc.absolute_path))) from None
+            raise LibraryError(
+                "invalid_material_record", "Material does not match its schema: " + str(list(exc.absolute_path))
+            ) from None
         write_json(path, value)
 
     def import_pdf(self, path, title=None, source=None):
-        import shutil
         path = Path(path).resolve()
         try:
             with path.open("rb") as stream:
@@ -64,9 +66,20 @@ class Library:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, destination)
         stamp = now()
-        paper = dict(id=paper_id, sha256=digest, title=title or path.stem, source=source,
-                     pdf_path=str(destination), status="unprocessed", page_count=None, error=None,
-                     created_at=stamp, updated_at=stamp, revision=1, active_run_id=None)
+        paper = dict(
+            id=paper_id,
+            sha256=digest,
+            title=title or path.stem,
+            source=source,
+            pdf_path=str(destination),
+            status="unprocessed",
+            page_count=None,
+            error=None,
+            created_at=stamp,
+            updated_at=stamp,
+            revision=1,
+            active_run_id=None,
+        )
         try:
             self._save(self.papers / (paper_id + ".json"), paper)
         except Exception:
@@ -83,8 +96,10 @@ class Library:
         return json.loads(path.read_text(encoding="utf-8"))
 
     def list_papers(self):
-        return sorted([json.loads(p.read_text(encoding="utf-8")) for p in self.papers.glob("*.json")],
-                      key=lambda v: (v["created_at"], v["id"]))
+        return sorted(
+            [json.loads(p.read_text(encoding="utf-8")) for p in self.papers.glob("*.json")],
+            key=lambda v: (v["created_at"], v["id"]),
+        )
 
     def check(self, paper_id):
         """Inspect existing material without writing, reparsing or model calls."""
@@ -110,9 +125,13 @@ class Library:
                     issues.append("no_readable_text")
             except (OSError, ValueError, KeyError, TypeError, LibraryError):
                 issues.append("content_unreadable")
-        return {"paper_id": paper_id, "parse_run_id": paper["active_run_id"],
-                "ready": not issues, "issues": issues,
-                "warning": "Readiness checks do not verify extraction accuracy or semantic completeness."}
+        return {
+            "paper_id": paper_id,
+            "parse_run_id": paper["active_run_id"],
+            "ready": not issues,
+            "issues": issues,
+            "warning": "Readiness checks do not verify extraction accuracy or semantic completeness.",
+        }
 
     def parse(self, paper_id, backend="pdfplumber", formula=False):
         if backend not in ("pdfplumber", "docling"):
@@ -140,9 +159,13 @@ class Library:
                 try:
                     metadata = convert(path, self.directory / "artifacts" / "docling" / paper_id / run_id, formula)
                 except ImportError as exc:
-                    raise LibraryError("dependency_missing", "Install the docling extra in this Python environment.") from exc
-                pages = [(f"{paper_id}:page:{p['pdf_page']}", paper_id, p["pdf_page"], p["text"], p["warning"])
-                         for p in metadata.pop("pages")]
+                    raise LibraryError(
+                        "dependency_missing", "Install the docling extra in this Python environment."
+                    ) from exc
+                pages = [
+                    (f"{paper_id}:page:{p['pdf_page']}", paper_id, p["pdf_page"], p["text"], p["warning"])
+                    for p in metadata.pop("pages")
+                ]
             else:
                 with pdfplumber.open(path) as pdf:
                     for number, page in enumerate(pdf.pages, 1):
@@ -158,16 +181,32 @@ class Library:
                 raise LibraryError("parse_failed", "PDF has no pages.")
             status = "partial" if metadata["partial"] or any(p[4] for p in pages) else "completed"
             blocks = metadata.pop("blocks")
-            content = {"paper_id": paper_id, "pdf_path": paper["pdf_path"], "parse_run_id": run_id,
-                       "pages": [dict(zip(("id", "paper_id", "pdf_page", "text", "warning"), page)) for page in pages],
-                       "blocks": [{"id": f"{run_id}:block:{i}", **block} for i, block in enumerate(blocks)],
-                       "parse": metadata, "limitations": metadata["limitations"]}
+            content = {
+                "paper_id": paper_id,
+                "pdf_path": paper["pdf_path"],
+                "parse_run_id": run_id,
+                "pages": [
+                    dict(zip(("id", "paper_id", "pdf_page", "text", "warning"), page, strict=True)) for page in pages
+                ],
+                "blocks": [{"id": f"{run_id}:block:{i}", **block} for i, block in enumerate(blocks)],
+                "parse": metadata,
+                "limitations": metadata["limitations"],
+            }
             self._save(self.contents / paper_id / (run_id + ".json"), content)
-            paper.update(status=status, page_count=len(pages), updated_at=now(), active_run_id=run_id,
-                         revision=paper["revision"] + 1)
+            paper.update(
+                status=status,
+                page_count=len(pages),
+                updated_at=now(),
+                active_run_id=run_id,
+                revision=paper["revision"] + 1,
+            )
             self._save(self.papers / (paper_id + ".json"), paper)
-            return {"paper": self.get(paper_id), "parse": metadata, "block_count": len(blocks),
-                    "page_warnings": [{"pdf_page": p[2], "warning": p[4]} for p in pages if p[4]]}
+            return {
+                "paper": self.get(paper_id),
+                "parse": metadata,
+                "block_count": len(blocks),
+                "page_warnings": [{"pdf_page": p[2], "warning": p[4]} for p in pages if p[4]],
+            }
         except (Exception, KeyboardInterrupt) as exc:
             paper.update(status="failed", error=str(exc), updated_at=now(), revision=paper["revision"] + 1)
             self._save(self.papers / (paper_id + ".json"), paper)
@@ -198,7 +237,11 @@ class Library:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"paper": paper, **content}, ensure_ascii=False, indent=2), encoding="utf-8")
         markdown = path.with_suffix(".md")
-        markdown.write_text("# " + paper["title"] + "\n\n" + "\n\n".join(
-            f"## PDF page {page['pdf_page']}\n\n{page['text']}" for page in content["pages"]
-        ), encoding="utf-8")
+        markdown.write_text(
+            "# "
+            + paper["title"]
+            + "\n\n"
+            + "\n\n".join(f"## PDF page {page['pdf_page']}\n\n{page['text']}" for page in content["pages"]),
+            encoding="utf-8",
+        )
         return {"export_path": str(path.resolve()), "markdown_path": str(markdown.resolve())}

@@ -2,7 +2,7 @@
 
 import os
 import tempfile
-from pathlib import Path
+
 from paper_agent.paths import project_root
 
 

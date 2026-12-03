@@ -1,4 +1,5 @@
 """Writable portable home: source checkout or the directory next to the EXE."""
+
 import sys
 from pathlib import Path
 
