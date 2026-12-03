@@ -41,6 +41,32 @@ def api_schema(value):
     return result
 
 
+def page_view(content):
+    """Model-facing view of a page read: each text sent once, only what citations need.
+
+    Docling page text is the join of its blocks, so pages with blocks send blocks only;
+    pdfplumber pages have no blocks and send page text. Drops bbox/vendor/parse metadata,
+    limitations (already in the initial context) and pdf_path (a local absolute path).
+    """
+    blocks = {}
+    for block in content["blocks"]:
+        item = {"block_id": block["id"], "type": block["type"], "text": block["text"]}
+        if block.get("warning"):
+            item["warning"] = block["warning"]
+        blocks.setdefault(block["pdf_page"], []).append(item)
+    pages = []
+    for page in content["pages"]:
+        item = {"pdf_page": page["pdf_page"]}
+        if blocks.get(page["pdf_page"]):
+            item["blocks"] = blocks[page["pdf_page"]]
+        else:
+            item["text"] = page["text"]
+        if page.get("warning"):
+            item["warning"] = page["warning"]
+        pages.append(item)
+    return {"paper_id": content["paper_id"], "paper_content_id": content["parse_run_id"], "pages": pages}
+
+
 def incomplete_code(response):
     """Distinguish an output-limit truncation from other incomplete responses."""
     return "output_truncated" if response.get("incomplete_reason") == "max_output_tokens" else "incomplete_response"
@@ -84,7 +110,7 @@ class Planner:
 
     def tools(self, schema):
         definitions = [
-            ("read_paper_pages", "Read more of the specified paper when initial material is insufficient. Returns extracted text, blocks and limitations; at most three pages per call.",
+            ("read_paper_pages", "Read more of the specified paper when initial material is insufficient. Returns each page's extracted text once: as blocks (cite with that block_id) or, when a page has no blocks, as page text (cite with block_id null). At most three pages per call.",
              object_schema({"start": {"type": "integer", "minimum": 1}, "end": {"type": "integer", "minimum": 1}})),
             ("ask_user", "Pause to clarify a material ambiguity in the user's goal. Ask a concise question; do not invent the user's reply.",
              object_schema({"question": {"type": "string", "minLength": 1}})),
@@ -227,7 +253,7 @@ class Planner:
                 result = self.library.read(state["paper_id"], args["start"], args["end"])
                 if "read_pages" in state:
                     state["read_pages"] = sorted(set(state["read_pages"]) | set(range(args["start"], args["end"] + 1)))
-                encoded = json.dumps(result, ensure_ascii=False)
+                encoded = json.dumps(page_view(result), ensure_ascii=False)
                 if len(encoded) > 60000:
                     raise ValueError("Result too large; request a smaller page range.")
             except (ValueError, KeyError, TypeError, ValidationError, LibraryError, OSError) as exc:

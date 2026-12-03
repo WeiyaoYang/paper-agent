@@ -85,6 +85,35 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual("read_paper_pages", errors[2]["tool"])
         self.assertIn("one to three pages", errors[2]["message"])
 
+    def test_page_read_sends_each_text_once_without_local_paths(self):
+        outputs = []
+        def model(history, *a, **kw):
+            if history[-1].get("type") == "function_call_output":
+                outputs.append(json.loads(history[-1]["output"]))
+                return response("submit_plan", self.plan())
+            return response("read_paper_pages", {"start": 2, "end": 3})
+        Planner(data=DATA, generator=model, output_root=self.output).start(self.paper["id"], "理解动作生成")
+        view = outputs[0]
+        self.assertEqual({"paper_id", "paper_content_id", "pages"}, set(view))
+        self.assertEqual(self.paper["active_run_id"], view["paper_content_id"])
+        self.assertEqual([2, 3], [p["pdf_page"] for p in view["pages"]])
+        self.assertTrue(all("text" in p and "blocks" not in p for p in view["pages"]))  # pdfplumber: no blocks
+        self.assertNotIn(DATA.as_posix().split("/")[-2], json.dumps(view))  # no local pdf_path
+
+    def test_page_view_prefers_blocks_over_duplicate_page_text(self):
+        from paper_agent.agent.planning import page_view
+        content = {"paper_id": "p", "parse_run_id": "r", "pdf_path": "C:/secret/a.pdf", "limitations": ["x"],
+                   "parse": {"backend": "docling"},
+                   "pages": [{"pdf_page": 1, "text": "Title\n\nBody", "warning": None},
+                             {"pdf_page": 2, "text": "", "warning": "No text extracted"}],
+                   "blocks": [{"id": "r:block:0", "pdf_page": 1, "type": "section_header", "text": "Title", "bbox": [0, 0, 1, 1]},
+                              {"id": "r:block:1", "pdf_page": 1, "type": "text", "text": "Body", "warning": "formula"}]}
+        view = page_view(content)
+        self.assertEqual({"paper_id": "p", "paper_content_id": "r", "pages": [
+            {"pdf_page": 1, "blocks": [{"block_id": "r:block:0", "type": "section_header", "text": "Title"},
+                                       {"block_id": "r:block:1", "type": "text", "text": "Body", "warning": "formula"}]},
+            {"pdf_page": 2, "text": "", "warning": "No text extracted"}]}, view)
+
     def test_schema_error_names_field_and_file_errors_hide_paths(self):
         from jsonschema import ValidationError as VE
         from paper_agent.agent.planning import tool_error
